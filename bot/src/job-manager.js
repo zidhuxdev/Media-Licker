@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { cleanupDir, downloadMedia, formatSize, probe } from "./downloader.js";
 import { resolveSelection } from "./format-catalog.js";
 import { log } from "./logger.js";
+import { guardKilledRecently } from "./memory-guard.js";
 import { assertSafeUrl } from "./url-guard.js";
 
 export function cleanUserError(err) {
@@ -213,7 +214,9 @@ export function createJobManager(config) {
         emitUpdate(job, "canceled");
       } else {
         job.status = "error";
-        job.error = cleanUserError(err);
+        job.error = guardKilledRecently()
+          ? "Our server ran low on memory while working on this one. Please try again in a minute, or pick a lower quality."
+          : cleanUserError(err);
         log("error", "job failed", { jobId: job.id, err: err.message });
         emitUpdate(job, "failed");
       }

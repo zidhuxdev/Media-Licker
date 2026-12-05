@@ -9,32 +9,56 @@ import { loadConfig } from "./config.js";
 import { initGramJs } from "./gramjs-uploader.js";
 import { createJobManager } from "./job-manager.js";
 import { log } from "./logger.js";
+import { startMemoryGuard } from "./memory-guard.js";
 import { createServer } from "./server.js";
 
 const config = loadConfig({ requireBotToken: false });
 
-// Auto-start bundled bgutil PO Token server if present and BGUTIL_POT_URL is unset
-let bgutilProc = null;
+// Auto-start bundled bgutil PO Token server if present and BGUTIL_POT_URL is unset.
+// Its JS heap is capped so a runaway token run crashes only this helper (restarted
+// below) instead of pushing the whole container over its memory limit.
 const BGUTIL_ENTRY = "/opt/bgutil/build/main.js";
-if (!config.bgutilPotUrl && existsSync(BGUTIL_ENTRY)) {
-  bgutilProc = spawn(process.execPath, [BGUTIL_ENTRY, "--host", "127.0.0.1", "--port", "4416"], {
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  bgutilProc.stdout?.on("data", (d) => {
+const BGUTIL_HEAP_MB = Number(process.env.BGUTIL_HEAP_MB) || 256;
+let bgutilRestarts = 0;
+let bgutilProc = null;
+let shuttingDown = false;
+function startBgutil() {
+  if (shuttingDown) return;
+  const proc = spawn(
+    process.execPath,
+    [`--max-old-space-size=${BGUTIL_HEAP_MB}`, BGUTIL_ENTRY, "--host", "127.0.0.1", "--port", "4416"],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  bgutilProc = proc;
+  proc.stdout?.on("data", (d) => {
     const line = d.toString("utf8").trim();
-    if (line) log("info", "bgutil", { msg: line.slice(0, 200) });
+    // never write the tokens themselves into the logs
+    if (line && !/poToken|IntegrityToken/i.test(line)) log("info", "bgutil", { msg: line.slice(0, 200) });
   });
-  bgutilProc.stderr?.on("data", (d) => {
+  proc.stderr?.on("data", (d) => {
     const line = d.toString("utf8").trim();
     if (line) log("warn", "bgutil", { msg: line.slice(0, 200) });
   });
-  bgutilProc.on("exit", (code) => {
-    log("warn", "bgutil exited", { code });
+  proc.on("exit", (code, signal) => {
     bgutilProc = null;
+    if (shuttingDown) return;
+    bgutilRestarts += 1;
+    const delay = Math.min(30_000, 1000 * 2 ** Math.min(bgutilRestarts - 1, 5));
+    log("warn", "bgutil exited — restarting", { code, signal, inMs: delay });
+    setTimeout(startBgutil, delay).unref?.();
   });
+  // a run that stays up for a while resets the backoff
+  setTimeout(() => {
+    if (proc.exitCode === null) bgutilRestarts = 0;
+  }, 60_000).unref?.();
+}
+if (!config.bgutilPotUrl && existsSync(BGUTIL_ENTRY)) {
+  startBgutil();
   config.bgutilPotUrl = "http://127.0.0.1:4416";
   log("info", "started local bgutil PO token provider", { url: config.bgutilPotUrl });
 }
+
+startMemoryGuard();
 
 if (config.cookiesB64 && !config.cookiesFile) {
   const path = join(tmpdir(), "media-licker-cookies.txt");
@@ -127,6 +151,7 @@ if (bot) {
 
 function shutdown(signal) {
   log("info", "shutdown", { signal });
+  shuttingDown = true;
   jobManager.destroy();
   try {
     bgutilProc?.kill("SIGTERM");

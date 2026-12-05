@@ -2,6 +2,13 @@ import { spawn } from "node:child_process";
 
 const MAX_RETAINED_WARNINGS = 6;
 
+// yt-dlp runs Node to solve YouTube's JS challenge. Cap that Node's heap so one bad
+// player script fails its own job instead of filling the container's memory.
+const YTDLP_ENV = {
+  ...process.env,
+  NODE_OPTIONS: `--max-old-space-size=${Number(process.env.YTDLP_NODE_HEAP_MB) || 384}`,
+};
+
 function killTree(child) {
   if (!child?.pid) return;
   try {
@@ -142,6 +149,7 @@ export function spawnYtDlp(
     const child = spawn(config.ytdlpPath, fullArgs, {
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
+      env: YTDLP_ENV,
     });
 
     let stdout = "";
