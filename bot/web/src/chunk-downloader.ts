@@ -96,10 +96,12 @@ export async function multiThreadDownload({
     });
   };
 
-  // 1. Ask for the first byte: tells us the size and whether ranges work
+  // 1. Size. Every request costs ~1–2 s before the first byte (browser → Worker →
+  //    server), so when the job already told us the size we skip the probe and go
+  //    straight to the chunks; the first chunk response proves ranges work.
   let totalBytes = Number(knownSize || 0);
-  let rangesWork = false;
-  try {
+  let rangesWork = totalBytes > 0;
+  if (!rangesWork) try {
     const probeRes = await fetch(url, { headers: { Range: "bytes=0-0" }, signal });
     const total = Number((probeRes.headers.get("content-range") || "").match(/\/(\d+)$/)?.[1] || 0);
     rangesWork = probeRes.status === 206 && total > 0;
@@ -172,8 +174,10 @@ export async function multiThreadDownload({
           signal: ac.signal,
           cache: "no-store",
         });
-        const startByte = Number((res.headers.get("content-range") || "").match(/bytes (\d+)-/)?.[1] ?? -1);
-        if (res.status === 200 || (res.status === 206 && startByte !== from)) {
+        const cr = (res.headers.get("content-range") || "").match(/bytes (\d+)-\d+\/(\d+)/);
+        const startByte = Number(cr?.[1] ?? -1);
+        const sizeOnServer = Number(cr?.[2] ?? -1);
+        if (res.status === 200 || (res.status === 206 && (startByte !== from || sizeOnServer !== totalBytes))) {
           await res.body?.cancel().catch(() => {});
           throw new RangeUnsupportedError("Server ignored the byte range.");
         }
@@ -187,6 +191,11 @@ export async function multiThreadDownload({
           if (done) break;
           if (!value?.byteLength) continue;
           bump();
+          if (loadedBytes === 0) {
+            // speed is measured from the first byte, not from the request wait
+            samples.length = 0;
+            samples.push([performance.now(), 0]);
+          }
           // never keep more than the chunk asked for
           const room = chunk.end - chunk.start + 1 - chunk.got;
           const piece = value.byteLength > room ? value.subarray(0, room) : value;
