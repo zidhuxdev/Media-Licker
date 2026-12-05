@@ -92,7 +92,7 @@ Your site is live at `https://media-licker.pages.dev` (the name may differ if it
 
 - **Custom domain:** in the Cloudflare dashboard open **Workers & Pages → media-licker → Custom domains**.
 - **Only let your site use the API:** `npx wrangler secret put CORS_ORIGINS --config wrangler.free.jsonc` and enter your site address.
-- **Instagram or age-restricted YouTube:** export a `cookies.txt`, run `base64 -i cookies.txt | tr -d '\n'`, and save the result as the `COOKIES_B64` variable on Railway.
+- **Instagram, or "HTTP Error 429":** Instagram blocks server addresses unless you're logged in. Log in to Instagram (and YouTube) in your browser with a spare account, export one `cookies.txt` for both sites, run `base64 -i cookies.txt | tr -d '\n'`, and save the result as the `COOKIES_B64` variable on Railway. Still blocked? Set `PROXY_URL` to a residential proxy.
 - **Delete temporary files after a day:** `npx wrangler r2 bucket lifecycle add media-licker-files expire-24h "jobs/" --expire-days 1`
 - **Workers Paid plan:** you can skip Railway and run the downloader in Cloudflare Containers with `npm run deploy:worker` (needs Docker running). Set the secrets with `npx wrangler secret put` and no `--config` flag.
 

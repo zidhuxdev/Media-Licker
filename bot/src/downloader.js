@@ -175,8 +175,14 @@ export function buildAvailableQualities(info) {
     const isMuxed = bestF.acodec && bestF.acodec !== "none";
     const vcodecStr = String(bestF.vcodec || "");
     const isH264Mp4 = /^(avc1|h264)/i.test(vcodecStr) || (!vcodecStr && bestF.ext === "mp4");
-    const isWebm = !isH264Mp4 && (bestF.ext === "webm" || /^vp0?9/i.test(vcodecStr));
-    const tierFormat = isH264Mp4 ? "mp4" : isWebm ? "webm" : "any";
+    // WEBM only when the matching audio is WEBM-safe (Opus/Vorbis). Instagram, for example,
+    // serves VP9 video in MP4 with AAC audio, which cannot be merged into a WEBM file.
+    const webmAudioOk = Boolean(
+      bestWebmAudio && (bestWebmAudio.ext === "webm" || /opus|vorbis/i.test(bestWebmAudio.acodec || "")),
+    );
+    const vp9Like = bestF.ext === "webm" || /^vp0?9/i.test(vcodecStr);
+    const isWebm = !isH264Mp4 && vp9Like && (isMuxed ? bestF.ext === "webm" : webmAudioOk);
+    const tierFormat = isH264Mp4 || (!isWebm && bestF.ext === "mp4") ? "mp4" : isWebm ? "webm" : "any";
     const pairedAudio = isWebm ? bestWebmAudio : bestMp4Audio;
     const pairedAudioBytes = isWebm ? webmAudioBytes : mp4AudioBytes;
     const totalBytes = vBytes ? (isMuxed ? vBytes : vBytes + (pairedAudioBytes || 0)) : null;
@@ -254,11 +260,32 @@ export function estimateQualitySizes(info) {
   return buildAvailableQualities(info).sizes;
 }
 
+const RATE_LIMITED = /HTTP Error 429|Too Many Requests|rate-?limit reached|Please wait a few minutes/i;
+const CLOUDFLARE_CHALLENGE = /Cloudflare anti-bot challenge|generic:impersonate/i;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function runWithFallbacks(config, fn) {
   try {
     return await fn(config, []);
   } catch (err) {
     const msg = String(err?.message || "");
+    if (CLOUDFLARE_CHALLENGE.test(msg)) {
+      log("warn", "Cloudflare challenge on generic extractor — retrying with browser impersonation", {
+        err: msg.slice(0, 200),
+      });
+      return await fn(config, ["--extractor-args", "generic:impersonate"]);
+    }
+    if (RATE_LIMITED.test(msg)) {
+      // Instagram and others return 429 to server IPs; one slower retry as a real browser often passes
+      log("warn", "site rate-limited the server (429) — retrying once as Chrome after a short wait", {
+        err: msg.slice(0, 200),
+        hasCookies: Boolean(config.cookiesFile),
+        hasProxy: Boolean(config.proxyUrl),
+      });
+      await wait(2500);
+      return await fn(config, ["--impersonate", "chrome", "--sleep-requests", "1"]);
+    }
     if (
       config.cookiesFile &&
       /HTTP Error 410|410: Gone|HTTP Error 403|403: Forbidden/i.test(msg)

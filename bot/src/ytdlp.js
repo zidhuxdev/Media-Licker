@@ -124,6 +124,7 @@ export function spawnYtDlp(
         ]
       : ["--no-warnings"]),
     ...(config.userAgent ? ["--user-agent", config.userAgent] : []),
+    ...(config.proxyUrl ? ["--proxy", config.proxyUrl] : []),
     ...extra,
     ...args,
   ];

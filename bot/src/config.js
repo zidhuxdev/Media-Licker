@@ -120,6 +120,8 @@ export function loadConfig({ requireBotToken = false } = {}) {
     extraYtdlpArgs: process.env.EXTRA_YTDLP_ARGS?.trim() || "",
     allowPrivateAddresses: bool("ALLOW_PRIVATE_ADDRESSES", false),
     userAgent: process.env.USER_AGENT?.trim() || "",
+    // Optional proxy for yt-dlp (e.g. a residential proxy when a site blocks the server IP)
+    proxyUrl: process.env.PROXY_URL?.trim() || "",
     // Shared API & Cloudflare integration
     publicBaseUrl: (process.env.PUBLIC_BASE_URL || "").trim().replace(/\/+$/, ""),
     internalApiSecret: process.env.INTERNAL_API_SECRET?.trim() || "",

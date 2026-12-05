@@ -12,6 +12,10 @@ export function cleanUserError(err) {
   if (/Unsupported URL|No video formats|No video/i.test(msg)) {
     return "No downloadable media found at that link or the site is unsupported.";
   }
+  if (/HTTP Error 429|Too Many Requests|rate-?limit reached/i.test(msg)) {
+    const site = /\[Instagram\]/i.test(msg) ? "Instagram" : "This site";
+    return `${site} is limiting requests from our server right now. Wait a minute and try again.`;
+  }
   if (/HTTP Error 410|410: Gone/i.test(msg)) {
     return "Video stream expired or was removed (410: Gone). Refresh cookies if configured.";
   }
