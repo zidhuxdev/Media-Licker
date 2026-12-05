@@ -9,7 +9,12 @@ import {
   releaseJobTempFile,
   resolveLickLink,
 } from "./api";
-import { multiThreadDownload, triggerDirectSave, type TransferProgress } from "./chunk-downloader";
+import {
+  DEFAULT_CONNECTIONS,
+  multiThreadDownload,
+  triggerDirectSave,
+  type TransferProgress,
+} from "./chunk-downloader";
 import type { MediaJob, ProbeInfo, ProbedQualityOption } from "./types";
 
 /* One form for every link: the download page then lists every quality the
@@ -19,7 +24,7 @@ import type { MediaJob, ProbeInfo, ProbedQualityOption } from "./types";
 const STEPS = [
   { n: "01", title: "Paste a link", copy: "From YouTube, TikTok, Instagram, X or any of 1,000+ sites." },
   { n: "02", title: "Pick a quality", copy: "See every resolution the source really has, with its exact file size." },
-  { n: "03", title: "Save it", copy: "The file downloads straight to your device over six parallel connections." },
+  { n: "03", title: "Save it", copy: "The file downloads straight to your device, and resumes by itself if your connection drops." },
 ];
 
 const FORMATS = [
@@ -272,7 +277,7 @@ function DownloadPage({
         filename,
         mimeType: completedJob.mimeType || "application/octet-stream",
         knownSize: completedJob.fileSize,
-        threads: 6,
+        threads: DEFAULT_CONNECTIONS,
         signal: ac.signal,
         onProgress: (prog) => {
           setTransfer(prog);
@@ -424,7 +429,7 @@ function DownloadPage({
   const extractor = probeInfo?.extractor || job?.extractor;
 
   const isDownloading = Boolean(selectedQualityId && (job || !downloadError));
-  let stageLabel = "Starting 16-thread yt-dlp extraction…";
+  let stageLabel = "Preparing your file…";
   let overallPercent = 8;
 
   if (downloadError) {
@@ -434,7 +439,12 @@ function DownloadPage({
     stageLabel = "Downloaded automatically to your device";
     overallPercent = 100;
   } else if (transfer) {
-    stageLabel = `Direct 6-thread transfer (${transfer.activeThreads || 6} threads)…`;
+    stageLabel =
+      transfer.phase === "saving"
+        ? "Saving to your device…"
+        : transfer.retries > 0
+          ? `Saving to your device… (recovered ${transfer.retries} dropped ${transfer.retries === 1 ? "piece" : "pieces"})`
+          : "Saving to your device…";
     overallPercent = 70 + Math.round(transfer.percent * 0.3);
   } else if (job?.status === "postprocessing") {
     stageLabel = "Muxing stream inside yt-dlp…";
@@ -444,7 +454,7 @@ function DownloadPage({
     stageLabel = `Downloading via yt-dlp (${Math.round(p)}%)…`;
     overallPercent = Math.max(10, Math.round(p * 0.65));
   } else if (job?.status === "completed") {
-    stageLabel = "Launching 6-thread direct download…";
+    stageLabel = "Starting the transfer…";
     overallPercent = 70;
   }
 
@@ -925,9 +935,9 @@ export function App() {
                       <span className="stamp-num">03</span>
                     </div>
                     <div>
-                      <h3 className="stamp-title">Direct six-thread save.</h3>
+                      <h3 className="stamp-title">Resumable direct save.</h3>
                       <p className="stamp-copy">
-                        Streams HTTP Range chunks directly to your device and removes temp files right after.
+                        Pulls the file in checked pieces that retry on their own, then removes temp files right after.
                       </p>
                     </div>
                   </div>
