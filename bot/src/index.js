@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import http from "node:http";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,143 +7,136 @@ import { join } from "node:path";
 import { createBot } from "./bot.js";
 import { loadConfig } from "./config.js";
 import { initGramJs } from "./gramjs-uploader.js";
+import { createJobManager } from "./job-manager.js";
 import { log } from "./logger.js";
 import { createServer } from "./server.js";
 
-const config = loadConfig();
+const config = loadConfig({ requireBotToken: false });
+
+// Auto-start bundled bgutil PO Token server if present and BGUTIL_POT_URL is unset
+let bgutilProc = null;
+const BGUTIL_ENTRY = "/opt/bgutil/build/main.js";
+if (!config.bgutilPotUrl && existsSync(BGUTIL_ENTRY)) {
+  bgutilProc = spawn(process.execPath, [BGUTIL_ENTRY, "--host", "127.0.0.1", "--port", "4416"], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  bgutilProc.stdout?.on("data", (d) => {
+    const line = d.toString("utf8").trim();
+    if (line) log("info", "bgutil", { msg: line.slice(0, 200) });
+  });
+  bgutilProc.stderr?.on("data", (d) => {
+    const line = d.toString("utf8").trim();
+    if (line) log("warn", "bgutil", { msg: line.slice(0, 200) });
+  });
+  bgutilProc.on("exit", (code) => {
+    log("warn", "bgutil exited", { code });
+    bgutilProc = null;
+  });
+  config.bgutilPotUrl = "http://127.0.0.1:4416";
+  log("info", "started local bgutil PO token provider", { url: config.bgutilPotUrl });
+}
 
 if (config.cookiesB64 && !config.cookiesFile) {
-  const path = join(tmpdir(), "reeldrop-cookies.txt");
-  let content;
+  const path = join(tmpdir(), "media-licker-cookies.txt");
   const raw = config.cookiesB64.trim();
-  if (raw.includes("Netscape") || raw.includes("# HTTP Cookie") || raw.includes("\t")) {
-    content = Buffer.from(raw, "utf8");
-  } else {
-    content = Buffer.from(raw.replace(/\s+/g, ""), "base64");
-  }
-  await writeFile(path, content);
+  const content =
+    raw.includes("Netscape") || raw.includes("# HTTP Cookie") || raw.includes("\t")
+      ? Buffer.from(raw, "utf8")
+      : Buffer.from(raw.replace(/\s+/g, ""), "base64");
+  await writeFile(path, content, { mode: 0o600 });
   config.cookiesFile = path;
   const str = content.toString("utf8");
-  const hasYt = str.includes("youtube.com") || str.includes(".google.com");
   log("info", "wrote cookies from COOKIES_B64", {
     bytes: content.length,
-    hasYouTubeCookies: hasYt,
+    hasYouTubeCookies: str.includes("youtube.com") || str.includes(".google.com"),
   });
 }
 
-// Initialise MTProto user client (optional — enables 2 GB uploads)
-await initGramJs(config);
+const jobManager = createJobManager(config);
 
-const bot = createBot(config);
-bot.telegram.options.apiRoot = config.apiRoot;
-bot.telegram.options.agent = config.apiRoot.startsWith("http://")
-  ? new http.Agent({ keepAlive: true })
-  : config.httpsAgent;
-bot.telegram.options.webhookReply = false;
-
-if (config.isLocalBotApi) {
-  log("info", "using custom Telegram Bot API server", {
-    apiRoot: config.apiRoot,
-    maxFileMb: config.maxFileMb,
-  });
+let bot = null;
+if (config.token) {
+  await initGramJs(config);
+  bot = createBot(config, jobManager);
+  bot.telegram.options.apiRoot = config.apiRoot;
+  bot.telegram.options.agent = config.apiRoot.startsWith("http://")
+    ? new http.Agent({ keepAlive: true })
+    : config.httpsAgent;
+  bot.telegram.options.webhookReply = false;
+} else {
+  log("info", "BOT_TOKEN not set — running Media Licker in Web/API-only mode");
 }
 
-const server = createServer({ config, bot });
+const server = createServer({ config, jobManager, bot });
 
 server.listen(config.port, "0.0.0.0", () => {
-  log("info", "health server listening", { port: config.port });
+  log("info", "Media Licker server listening", {
+    port: config.port,
+    telegramEnabled: Boolean(bot),
+    r2Enabled: Boolean(config.r2UploadEndpoint),
+  });
 });
-
-function explainTelegramError(err) {
-  const res = err?.response;
-  const msg = res?.message || res?.description || err?.message || "unknown";
-  const code = res?.code || res?.error_code;
-  if (msg === "Application not found" || res?.request_id) {
-    if (config.isLocalBotApi) {
-      return `404 from custom Bot API server at ${config.apiRoot}. Verify your telegram-bot-api Railway service is running and has a domain or internal URL configured.`;
-    }
-    return "This 404 is Railway's edge, not Telegram. BOT_TOKEN is invalid or the client is not calling https://api.telegram.org. Paste the token from @BotFather with no quotes, no bot prefix, no semicolon. BOT_TOKEN must not be a Railway URL.";
-  }
-  if (code === 401 || /unauthorized/i.test(String(msg))) {
-    return "Telegram rejected the token (401). It was revoked or mistyped. @BotFather -> API Token -> Revoke -> paste the new one.";
-  }
-  if (code === 404 || /not found/i.test(String(msg))) {
-    return "Telegram 404 Not Found. BOT_TOKEN is wrong (extra quotes, a bot prefix, a newline, or a deleted bot). Copy it again from @BotFather.";
-  }
-  return String(msg);
-}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function getMeRetry(maxAttempts = 10) {
-  let last;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+async function startTelegram() {
+  if (!bot) return;
+  let me;
+  for (let attempt = 1; attempt <= 6; attempt++) {
     try {
-      const me = await bot.telegram.getMe();
-      log("info", "telegram ok", { username: me.username, id: me.id });
-      return me;
+      me = await bot.telegram.getMe();
+      log("info", "telegram connected", { username: me.username, id: me.id });
+      break;
     } catch (err) {
-      last = err;
-      log("error", "telegram getMe failed", {
-        attempt,
-        detail: explainTelegramError(err),
-      });
+      log("error", "telegram getMe failed", { attempt, err: err.message });
+      if (attempt === 6) throw err;
       await sleep(Math.min(20_000, 1500 * 2 ** (attempt - 1)));
     }
   }
-  throw last;
-}
 
-async function startTelegram() {
-  const me = await getMeRetry();
-
-  try {
-    await bot.telegram.setMyCommands([
-      { command: "start", description: "Start ReelDrop" },
+  await bot.telegram
+    .setMyCommands([
+      { command: "start", description: "Start Media Licker" },
       { command: "help", description: "How it works" },
       { command: "audio", description: "Extract MP3 from a link" },
+      { command: "queue", description: "Show active & queued jobs" },
       { command: "id", description: "Show your Telegram id" },
-      { command: "cancel", description: "Stop the current download" },
-    ]);
-  } catch (err) {
-    log("error", "setMyCommands skipped - bot still runs", {
-      detail: explainTelegramError(err),
-    });
-  }
+      { command: "cancel", description: "Stop active downloads" },
+    ])
+    .catch((err) => log("warn", "setMyCommands skipped", { err: err.message }));
 
   if (config.webhookUrl) {
     const hook = `${config.webhookUrl.replace(/\/$/, "")}/telegram`;
-    await bot.telegram.setWebhook(hook);
-    log("info", "webhook mode", { hook, username: me.username });
+    const opts = config.webhookSecret ? { secret_token: config.webhookSecret } : {};
+    await bot.telegram.setWebhook(hook, opts);
+    log("info", "telegram webhook active", { hook, username: me.username });
   } else {
     await bot.telegram.deleteWebhook({ drop_pending_updates: true });
     bot.launch({ dropPendingUpdates: true });
-    log("info", "polling mode", { username: me.username });
+    log("info", "telegram polling active", { username: me.username });
   }
 }
 
-startTelegram().catch((err) => {
-  log("error", "telegram still unreachable - process stays up for health checks", {
-    detail: explainTelegramError(err),
+if (bot) {
+  startTelegram().catch((err) => {
+    log("error", "telegram startup failed — API remains healthy", { err: err.message });
   });
-  const retry = async () => {
-    try {
-      await startTelegram();
-    } catch {
-      setTimeout(retry, 30_000).unref();
-    }
-  };
-  setTimeout(retry, 30_000).unref();
-});
+}
 
 function shutdown(signal) {
   log("info", "shutdown", { signal });
+  jobManager.destroy();
   try {
-    bot.stop(signal);
+    bgutilProc?.kill("SIGTERM");
   } catch {
-    /* not launched */
+    // ignore
+  }
+  try {
+    bot?.stop(signal);
+  } catch {
+    // not launched in polling mode
   }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 8000).unref();

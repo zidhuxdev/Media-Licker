@@ -1,54 +1,128 @@
 import { spawn } from "node:child_process";
 
-// ---------------------------------------------------------------------------
-// spawnYtDlp — wraps yt-dlp with production-grade args for speed + stability
-// ---------------------------------------------------------------------------
+const MAX_RETAINED_WARNINGS = 6;
 
-export function spawnYtDlp(config, args, { timeoutMs, onStderr, signal } = {}) {
+function killTree(child) {
+  if (!child?.pid) return;
+  try {
+    if (process.platform !== "win32") {
+      process.kill(-child.pid, "SIGKILL");
+      return;
+    }
+  } catch {
+    // Fallback to direct kill if process group already exited
+  }
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    // Process already exited
+  }
+}
+
+function parseNumericField(raw) {
+  if (!raw || raw === "NA" || raw === "None" || raw === "unknown") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Parse structured ML_PROG lines or fallback `[download] XX%` lines.
+ */
+export function parseProgressLine(line) {
+  if (!line) return null;
+  if (line.startsWith("ML_PROG|")) {
+    const [, status, dlRaw, totalRaw, estRaw, speedRaw, etaRaw] = line.split("|");
+    const downloadedBytes = parseNumericField(dlRaw);
+    const totalBytes = parseNumericField(totalRaw) ?? parseNumericField(estRaw);
+    const speedBytesPerSec = parseNumericField(speedRaw);
+    const etaSeconds = parseNumericField(etaRaw);
+    let percent = null;
+    if (downloadedBytes != null && totalBytes && totalBytes > 0) {
+      percent = Math.min(100, Math.max(0, Math.round((downloadedBytes / totalBytes) * 1000) / 10));
+    } else if (status === "finished") {
+      percent = 100;
+    }
+    return {
+      phase: status === "finished" ? "postprocessing" : "downloading",
+      percent,
+      downloadedBytes,
+      totalBytes,
+      speedBytesPerSec,
+      etaSeconds,
+    };
+  }
+
+  const pctMatch = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
+  if (pctMatch) {
+    return {
+      phase: "downloading",
+      percent: Number(pctMatch[1]),
+      downloadedBytes: null,
+      totalBytes: null,
+      speedBytesPerSec: null,
+      etaSeconds: null,
+    };
+  }
+
+  if (/^\[(Merger|ExtractAudio|VideoConvertor|EmbedThumbnail|Metadata)\]/i.test(line)) {
+    return {
+      phase: "postprocessing",
+      percent: 99,
+      downloadedBytes: null,
+      totalBytes: null,
+      speedBytesPerSec: null,
+      etaSeconds: null,
+    };
+  }
+
+  return null;
+}
+
+export function spawnYtDlp(
+  config,
+  args,
+  { timeoutMs, onProgress, onLine, signal, includeProgressTemplate = false } = {},
+) {
   const extra = config.extraYtdlpArgs ? config.extraYtdlpArgs.split(/\s+/).filter(Boolean) : [];
 
   const fullArgs = [
     "--no-playlist",
-    "--no-warnings",
     "--no-color",
     "--newline",
     "--restrict-filenames",
     "--no-mtime",
-    "--no-part",                      // write directly — skip .part rename step
-
-    // ── Container: put moov atom at start for instant Telegram streaming ─────
-    "--ppa", "Merger+ffmpeg:-movflags +faststart",
-
-    // ── ffmpeg merge: multi-threaded (0 = auto all cores) ───────────────────
-    "--ppa", "ffmpeg_i:-threads 0",
-
-    // ── YouTube: bypass datacenter IP bot detection ──────────────────────────
-    "--extractor-args",
-    config.bgutilPotUrl
-      ? "youtube:player_client=web,mweb,android,web_embedded"
-      : config.cookiesFile
-        ? "youtube:player_client=web_embedded,mweb,android,web"
-        : "youtube:player_client=web_embedded,mweb,android",
-
+    "--no-part",
+    "--ppa",
+    "ffmpeg_i:-threads 0",
+    "--js-runtimes",
+    "node",
     ...(config.bgutilPotUrl
       ? ["--extractor-args", `youtubepot-bgutilhttp:base_url=${config.bgutilPotUrl}`]
       : []),
-
-    // ── Speed: aggressive parallel fragment downloading ───────────────────────
-    "--concurrent-fragments", "20",   // 20 parallel chunks (was 16)
-    "--buffer-size", "32K",           // larger per-connection read buffer
-    "--http-chunk-size", "10M",       // 10 MB slices → fewer round-trips
-
-    // ── Network: fast fail + aggressive retry ────────────────────────────────
-    "--socket-timeout", "15",         // bail on stalled socket after 15 s
-    "--retries", "8",                 // retry top-level request up to 8×
-    "--fragment-retries", "15",       // retry broken DASH/HLS chunks hard
-    "--file-access-retries", "5",     // handle transient disk-write errors
-    "--retry-sleep", "linear=1::2",  // 1 s base, double each retry, cap 2×
-
-    // ── Abort on unavailable fragment but keep going on extractor errors ──────
+    "--concurrent-fragments",
+    "16",
+    "--buffer-size",
+    "64K",
+    "--http-chunk-size",
+    "10M",
+    "--socket-timeout",
+    "20",
+    "--retries",
+    "8",
+    "--fragment-retries",
+    "12",
+    "--file-access-retries",
+    "5",
+    "--retry-sleep",
+    "linear=1::2",
     "--abort-on-unavailable-fragment",
-
+    ...(includeProgressTemplate
+      ? [
+          "--progress",
+          "--progress-template",
+          "download:ML_PROG|%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
+        ]
+      : ["--no-warnings"]),
     ...(config.userAgent ? ["--user-agent", config.userAgent] : []),
     ...extra,
     ...args,
@@ -59,61 +133,97 @@ export function spawnYtDlp(config, args, { timeoutMs, onStderr, signal } = {}) {
   }
 
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("Cancelled."));
+      return;
+    }
+
     const child = spawn(config.ytdlpPath, fullArgs, {
       stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
     });
 
     let stdout = "";
     let stderr = "";
-    let killed = false;
+    let stdoutLineBuf = "";
+    let stderrLineBuf = "";
+    const warnings = [];
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      killTree(child);
+      reject(err);
+    };
 
     const timer = setTimeout(() => {
-      killed = true;
-      child.kill("SIGKILL");
-      reject(new Error("Download timed out."));
+      fail(new Error("Download timed out."));
     }, timeoutMs ?? config.downloadTimeoutMs);
 
     const onAbort = () => {
-      killed = true;
-      child.kill("SIGKILL");
-      reject(new Error("Cancelled."));
+      fail(new Error("Cancelled."));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
 
+    const processLine = (rawLine, isStderr) => {
+      const line = rawLine.trim();
+      if (!line) return;
+      onLine?.(line, isStderr);
+      if (isStderr && /^WARNING:/i.test(line) && !warnings.includes(line)) {
+        if (warnings.length >= MAX_RETAINED_WARNINGS) warnings.shift();
+        warnings.push(line);
+      }
+      const prog = parseProgressLine(line);
+      if (prog) onProgress?.(prog);
+    };
+
     child.stdout.on("data", (buf) => {
-      stdout += buf.toString("utf8");
+      const chunk = buf.toString("utf8");
+      stdout += chunk;
+      stdoutLineBuf += chunk;
+      const lines = stdoutLineBuf.split(/\r?\n/);
+      stdoutLineBuf = lines.pop() ?? "";
+      for (const l of lines) processLine(l, false);
     });
+
     child.stderr.on("data", (buf) => {
       const chunk = buf.toString("utf8");
       stderr += chunk;
-      onStderr?.(chunk, stderr);
+      stderrLineBuf += chunk;
+      const lines = stderrLineBuf.split(/\r?\n/);
+      stderrLineBuf = lines.pop() ?? "";
+      for (const l of lines) processLine(l, true);
     });
 
     child.on("error", (err) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      reject(err);
+      fail(err);
     });
 
     child.on("close", (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      if (killed) return;
+      if (stdoutLineBuf) processLine(stdoutLineBuf, false);
+      if (stderrLineBuf) processLine(stderrLineBuf, true);
+      if (settled) return;
+      settled = true;
+      cleanup();
+
       if (code === 0) {
-        resolve({ stdout, stderr, child });
+        resolve({ stdout, stderr, warnings });
         return;
       }
-      const hint = stderr.split("\n").filter(Boolean).slice(-4).join("\n");
-      reject(new Error(hint || `yt-dlp exited with code ${code}`));
+      const errLines = stderr
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("ML_PROG|"));
+      const tail = errLines.slice(-4).join("\n");
+      const warnCtx = warnings.length ? `${warnings.slice(-2).join("\n")}\n` : "";
+      reject(new Error(`${warnCtx}${tail || `yt-dlp exited with code ${code}`}`.trim()));
     });
   });
-}
-
-// ---------------------------------------------------------------------------
-// parsePercent — extract download progress from yt-dlp stderr lines
-// ---------------------------------------------------------------------------
-
-export function parsePercent(text) {
-  const match = text.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
-  return match ? Number(match[1]) : null;
 }

@@ -1,13 +1,42 @@
 {
-  "name": "reeldrop-bot",
-  "version": "1.0.0",
-  "private": true,
+  "name": "media-licker",
+  "version": "2.0.0",
+  "private": false,
+  "license": "MIT",
+  "author": "zidhuxd <https://github.com/zidhuxdev>",
+  "homepage": "https://media-licker.pages.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zidhuxdev/Media-Licker.git",
+    "directory": "bot"
+  },
+  "keywords": [
+    "media-licker",
+    "yt-dlp",
+    "ffmpeg",
+    "video-downloader",
+    "4k-downloader",
+    "mp4-downloader",
+    "mp3-downloader",
+    "telegram-bot",
+    "cloudflare-workers",
+    "cloudflare-pages",
+    "railway"
+  ],
   "type": "module",
-  "description": "Telegram bot that downloads video and audio from any yt-dlp site and sends it back in chat.",
+  "description": "Media Licker by zidhuxd — open-source Web + Telegram 4K video and MP3 audio downloader powered by yt-dlp, FFmpeg, Cloudflare Pages/Workers, and Railway.",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
+    "dev": "node --watch src/index.js",
+    "dev:web": "npm --prefix web run dev",
+    "build:web": "npm --prefix web run build",
+    "test": "node --test test/*.test.js",
+    "typecheck:worker": "npx --prefix worker tsc -p worker/tsconfig.json --noEmit",
+    "cf:types": "wrangler types",
+    "deploy:worker": "wrangler deploy",
+    "deploy:worker:free": "wrangler deploy --config wrangler.free.jsonc",
+    "deploy:web": "npm run build:web && wrangler pages deploy web/dist --project-name media-licker --branch main"
   },
   "engines": {
     "node": ">=20"

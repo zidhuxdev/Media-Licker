@@ -1,0 +1,58 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "media-licker-api",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  "containers": [
+    {
+      "class_name": "MediaContainer",
+      "image": "./Dockerfile",
+      "instance_type": "standard-1",
+      "max_instances": 4
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MEDIA_CONTAINER",
+        "class_name": "MediaContainer"
+      },
+      {
+        "name": "EDGE_GUARD",
+        "class_name": "EdgeGuard"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["MediaContainer", "EdgeGuard"]
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "media-licker-files"
+    }
+  ],
+  "vars": {
+    "CONCURRENCY": "3",
+    "MAX_FILE_MB": "49",
+    "MAX_WEB_FILE_MB": "2048",
+    "MAX_DURATION_SEC": "3600",
+    "RATE_LIMIT_MAX": "20",
+    "RATE_LIMIT_WINDOW_MS": "60000"
+  }
+}

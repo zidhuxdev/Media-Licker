@@ -1,7 +1,17 @@
 node_modules
 .env
+.env.*
+.dev.vars
+.railway
 .tmp
+.wrangler
+.DS_Store
+cookies*.txt
 downloads
+web/dist
+web/node_modules
+worker/node_modules
+worker-configuration.d.ts
 *.mp4
 *.mp3
 *.webm
