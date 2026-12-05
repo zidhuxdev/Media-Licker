@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in **Media Licker** (such as an SSRF bypass, secret exposure, or command injection), please **do not open a public issue with exploit details.**
+If you discover a security vulnerability in **Media Licker** (such as an Auth bypass, secret exposure, or command injection), please **do not open a public issue with exploit details.**
 
 Report it privately through one of the following channels:
 
