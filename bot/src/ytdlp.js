@@ -1,9 +1,15 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const MAX_RETAINED_WARNINGS = 6;
 
-// yt-dlp runs Node to solve YouTube's JS challenge. Cap that Node's heap so one bad
-// player script fails its own job instead of filling the container's memory.
+// yt-dlp runs Node to solve YouTube's JS challenge (150-230 MB per run). On Linux it
+// goes through a wrapper that lets only one run at a time, and its heap is capped so
+// one bad player script fails its own job instead of filling the container's memory.
+const JS_SOLVER = fileURLToPath(new URL("./js-solver.sh", import.meta.url));
+const JS_RUNTIME = process.platform === "linux" && existsSync(JS_SOLVER) ? `node:${JS_SOLVER}` : "node";
+
 const YTDLP_ENV = {
   ...process.env,
   NODE_OPTIONS: `--max-old-space-size=${Number(process.env.YTDLP_NODE_HEAP_MB) || 384}`,
@@ -102,7 +108,7 @@ export function spawnYtDlp(
     "--ppa",
     "ffmpeg_i:-threads 0",
     "--js-runtimes",
-    "node",
+    JS_RUNTIME,
     ...(config.bgutilPotUrl
       ? ["--extractor-args", `youtubepot-bgutilhttp:base_url=${config.bgutilPotUrl}`]
       : []),
