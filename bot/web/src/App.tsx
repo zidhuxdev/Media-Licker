@@ -18,8 +18,6 @@ interface PresetMode {
   downloadType: string;
   format: string;
   quality: string;
-  color: string;
-  bg: string;
   shortTag: string;
 }
 
@@ -27,97 +25,81 @@ const PRESET_MODES: PresetMode[] = [
   {
     id: "youtube",
     label: "YouTube",
-    heading: "YouTube Video Downloader",
-    placeholder: "Paste your YouTube or video link here",
+    heading: "Extract Video & Audio",
+    placeholder: "Paste any YouTube or media link here",
     downloadType: "video",
     format: "mp4",
     quality: "best",
-    color: "#ff0000",
-    bg: "#fee2e2",
     shortTag: "YT",
   },
   {
     id: "mp4",
     label: "Video MP4",
-    heading: "Video MP4 Downloader",
-    placeholder: "Paste your video link here (any quality up to 4K)",
+    heading: "Direct MP4 Extractor",
+    placeholder: "Paste link to inspect streams up to 4K",
     downloadType: "video",
     format: "mp4",
     quality: "best",
-    color: "#dc2626",
-    bg: "#fee2e2",
     shortTag: "MP4",
   },
   {
     id: "1080",
     label: "1080p Full HD",
-    heading: "1080p Full HD Downloader",
+    heading: "1080p H.264 MP4",
     placeholder: "Paste link for 1080p Full HD MP4",
     downloadType: "video",
     format: "mp4",
     quality: "1080",
-    color: "#2563eb",
-    bg: "#dbeafe",
     shortTag: "HD",
   },
   {
     id: "mp3",
     label: "Audio MP3",
-    heading: "Audio MP3 Extractor",
-    placeholder: "Paste video or music link to extract 320kbps MP3",
+    heading: "320kbps MP3 Audio",
+    placeholder: "Paste link to extract tagged MP3 audio",
     downloadType: "audio",
     format: "mp3",
     quality: "best",
-    color: "#66b821",
-    bg: "#dcfce7",
     shortTag: "MP3",
   },
   {
     id: "tiktok",
     label: "TikTok",
-    heading: "TikTok Video Downloader",
-    placeholder: "Paste your TikTok video link here",
+    heading: "TikTok Video Saver",
+    placeholder: "Paste your TikTok clip link here",
     downloadType: "video",
     format: "mp4",
     quality: "best",
-    color: "#111827",
-    bg: "#e5e7eb",
     shortTag: "TT",
   },
   {
     id: "instagram",
     label: "Instagram",
-    heading: "Instagram Reels & Video Downloader",
-    placeholder: "Paste Instagram Reel, post, or story link here",
+    heading: "Instagram Reels & Video",
+    placeholder: "Paste Instagram Reel or post link here",
     downloadType: "video",
     format: "mp4",
     quality: "best",
-    color: "#db2777",
-    bg: "#fce7f3",
     shortTag: "IG",
   },
   {
     id: "x",
     label: "X / Twitter",
-    heading: "X / Twitter Video Downloader",
+    heading: "X / Twitter Video",
     placeholder: "Paste X (Twitter) post link here",
     downloadType: "video",
     format: "mp4",
     quality: "best",
-    color: "#0f172a",
-    bg: "#e2e8f0",
     shortTag: "X",
   },
   {
     id: "thumb",
-    label: "Thumbnail JPG",
-    heading: "HD Thumbnail Downloader",
-    placeholder: "Paste video link to grab full-res JPG thumbnail",
+    label: "Thumbnail",
+    heading: "Cover Art & Thumbnail",
+    placeholder: "Paste link to grab full-res JPG cover",
     downloadType: "thumbnail",
     format: "jpg",
     quality: "best",
-    color: "#d97706",
-    bg: "#fef3c7",
     shortTag: "JPG",
   },
 ];
@@ -126,6 +108,17 @@ function isValidHttpUrl(value: string): boolean {
   try {
     const u = new URL(value.trim());
     return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isCompleteMediaUrl(value: string): boolean {
+  try {
+    const u = new URL(value.trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+    if (!u.hostname.includes(".")) return false;
+    return u.pathname.length > 1 || u.search.length > 1;
   } catch {
     return false;
   }
@@ -155,6 +148,75 @@ function formatSpeed(bytesPerSec: number | null): string {
   return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
 }
 
+/* ── Bespoke Brand Geometric Mark & Woodblock Stamp Illustrations ───────── */
+function BrandMark({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+      <path d="M2 18L12.5 8V15L2 22V18Z" fill="currentColor" />
+      <path d="M26 18L15.5 8V15L26 22V18Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function StampArtCoast() {
+  return (
+    <svg viewBox="0 0 320 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="320" height="164" fill="#d9e5df" />
+      <path d="M0 78 Q80 62 160 76 T320 72 L320 164 L0 164 Z" fill="#8fb8b2" />
+      <path d="M0 106 Q72 88 152 104 T320 98 L320 164 L0 164 Z" fill="#4f8389" />
+      <path d="M18 118 Q64 70 112 114 T218 116 L248 164 L0 164 Z" fill="#6b9459" stroke="#18211b" strokeWidth="1.5" />
+      <path d="M210 122 Q262 78 320 116 L320 164 L196 164 Z" fill="#527846" stroke="#18211b" strokeWidth="1.5" />
+      <path d="M0 24 C74 34 150 28 242 8" stroke="#4f3728" strokeWidth="6" fill="none" strokeLinecap="round" />
+      <path d="M68 28 C108 42 152 36 202 22" stroke="#3c6236" strokeWidth="4" fill="none" strokeLinecap="round" />
+      <path d="M0 138 Q80 128 160 140 T320 134" stroke="#f5f3ec" strokeWidth="2" fill="none" opacity="0.7" />
+    </svg>
+  );
+}
+
+function StampArtSky() {
+  return (
+    <svg viewBox="0 0 320 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="320" height="164" fill="#3a6ea5" />
+      <path d="M0 0 H126 C112 24 88 30 62 34 C94 46 112 66 84 82 C46 98 20 74 0 88 Z" fill="#ede8d8" stroke="#1b2638" strokeWidth="1.5" />
+      <path d="M320 0 H188 C206 26 248 28 268 48 C236 62 222 86 260 98 C288 106 306 116 320 126 Z" fill="#ede8d8" stroke="#1b2638" strokeWidth="1.5" />
+      <path d="M0 118 C60 98 110 134 176 114 C228 98 268 128 320 110 L320 164 L0 164 Z" fill="#e5dec9" stroke="#1b2638" strokeWidth="1.5" />
+      <path d="M40 54 C110 64 180 46 252 60" stroke="#1b2638" strokeWidth="1.2" fill="none" strokeDasharray="6 4" opacity="0.45" />
+    </svg>
+  );
+}
+
+function StampArtTerraces() {
+  return (
+    <svg viewBox="0 0 320 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="320" height="164" fill="#c7d3b4" />
+      <path d="M0 44 Q96 14 192 42 T320 34 L320 164 L0 164 Z" fill="#9fb27d" stroke="#1c2419" strokeWidth="1.4" />
+      <path d="M0 78 Q84 52 178 78 T320 68 L320 164 L0 164 Z" fill="#82995d" stroke="#1c2419" strokeWidth="1.4" />
+      <path d="M0 110 Q104 86 200 112 T320 100 L320 164 L0 164 Z" fill="#b7b46a" stroke="#1c2419" strokeWidth="1.4" />
+      <path d="M0 138 Q92 120 184 142 T320 132 L320 164 L0 164 Z" fill="#637b45" stroke="#1c2419" strokeWidth="1.4" />
+      <rect x="218" y="106" width="38" height="24" fill="#6d4c37" stroke="#1c2419" strokeWidth="1.5" />
+      <polygon points="212,108 237,92 262,108" fill="#3a2b22" stroke="#1c2419" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function IconSun() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+    </svg>
+  );
+}
+
+function IconMoon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+    </svg>
+  );
+}
+
+/* ── /download Page Component ───────────────────────────────────────────── */
 interface DownloadRouteParams {
   url: string;
   downloadType: string;
@@ -239,7 +301,6 @@ function DownloadPage({
               url: res.blobUrl,
               filename,
             };
-            // File is now safely in the user's browser; free backend temp file immediately
             releaseJobTempFile(completedJob.id).catch(() => {});
           }
         })
@@ -252,7 +313,7 @@ function DownloadPage({
     [clearCachedBlob],
   );
 
-  // Load quality database + sizes ONLY on open (no auto-download)
+  // Probe available qualities & file sizes without auto-downloading
   const loadProbe = useCallback(() => {
     const probeAc = new AbortController();
     setProbing(true);
@@ -359,7 +420,7 @@ function DownloadPage({
         if (active) setDownloadError((err as Error).message);
       }
     },
-    [params.url, probeInfo, startMultiThreadSave],
+    [params.url, probeInfo, startMultiThreadSave, clearCachedBlob],
   );
 
   const title = probeInfo?.title || job?.title || params.url;
@@ -368,7 +429,7 @@ function DownloadPage({
   const extractor = probeInfo?.extractor || job?.extractor;
 
   const isDownloading = Boolean(selectedQualityId && (job || !downloadError));
-  let stageLabel = "Starting 16-thread yt-dlp fetch…";
+  let stageLabel = "Starting 16-thread yt-dlp extraction…";
   let overallPercent = 8;
 
   if (downloadError) {
@@ -420,14 +481,14 @@ function DownloadPage({
           ← New link
         </button>
         <span className="mono" style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-          Max 4K · Quality-first multi-thread
+          Max 4K · Single-pass yt-dlp + 6-thread Range
         </span>
       </div>
 
       <div className="dl-card">
         <div className="dl-media-row">
           <div className="dl-thumb-box">
-            {thumb ? <img src={thumb} alt={title} /> : <span>{probing ? "Inspecting link…" : "No thumbnail"}</span>}
+            {thumb ? <img src={thumb} alt={title} /> : <span>{probing ? "Inspecting…" : "No thumbnail"}</span>}
           </div>
           <div>
             <h2 className="dl-title">{title}</h2>
@@ -445,7 +506,7 @@ function DownloadPage({
 
         {probing && (
           <div className="probe-loading">
-            Loading supported qualities &amp; file sizes…
+            Loading supported qualities and exact stream sizes…
           </div>
         )}
 
@@ -514,7 +575,6 @@ function DownloadPage({
                         <button
                           type="button"
                           className="btn-cancel"
-                          style={{ height: "36px", padding: "0 14px" }}
                           onClick={() => {
                             transferAbortRef.current?.abort();
                             cancelDownloadJob(job.id).catch(() => {});
@@ -537,7 +597,7 @@ function DownloadPage({
 
                   {isActive && isDownloading && (
                     <div className="quality-row-progress">
-                      <div className="progress-head" style={{ marginBottom: "8px", fontSize: "13px" }}>
+                      <div className="progress-head">
                         <span>{stageLabel}</span>
                         <span className="mono">{overallPercent}%</span>
                       </div>
@@ -577,17 +637,7 @@ function DownloadPage({
   );
 }
 
-function isCompleteMediaUrl(value: string): boolean {
-  try {
-    const u = new URL(value.trim());
-    if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-    if (!u.hostname.includes(".")) return false;
-    return u.pathname.length > 1 || u.search.length > 1;
-  } catch {
-    return false;
-  }
-}
-
+/* ── Theme Persistence ──────────────────────────────────────────────────── */
 type ThemeMode = "light" | "dark";
 
 function readInitialTheme(): ThemeMode {
@@ -600,23 +650,7 @@ function readInitialTheme(): ThemeMode {
   return "light";
 }
 
-function IconSun() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-    </svg>
-  );
-}
-
-function IconMoon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-    </svg>
-  );
-}
-
+/* ── Root Application ───────────────────────────────────────────────────── */
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
   const [routeParams, setRouteParams] = useState<DownloadRouteParams | null>(() =>
@@ -636,7 +670,7 @@ export function App() {
       // ignore
     }
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#0c0d10" : "#ffffff");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#111110" : "#f6f4ef");
   }, [theme]);
 
   useEffect(() => {
@@ -645,7 +679,6 @@ export function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  // Auto-focus URL input whenever the home page opens
   useEffect(() => {
     if (!routeParams) {
       requestAnimationFrame(() => {
@@ -671,8 +704,7 @@ export function App() {
       format: next.format,
       quality: next.quality,
     });
-    const nextPath = `/download?${sp.toString()}`;
-    window.history.pushState({}, "", nextPath);
+    window.history.pushState({}, "", `/download?${sp.toString()}`);
     setRouteParams(next);
   }, []);
 
@@ -691,7 +723,7 @@ export function App() {
     (rawUrl: string) => {
       const trimmed = rawUrl.trim();
       if (!isValidHttpUrl(trimmed)) {
-        setInputError("Please paste a valid http:// or https:// video or audio link.");
+        setInputError("Please enter a valid http:// or https:// media link.");
         return;
       }
       setInputError(null);
@@ -733,6 +765,8 @@ export function App() {
 
   return (
     <div className="page-shell">
+      <div className="pixel-accent-rail" aria-hidden="true" />
+
       <header className="header">
         <div className="header-inner">
           <a
@@ -743,8 +777,8 @@ export function App() {
               navigateHome();
             }}
           >
-            <span className="logo-badge">
-              <img src="/favicon.svg" alt="" width="20" height="20" />
+            <span className="logo-mark">
+              <BrandMark size={24} />
             </span>
             <span>Media Licker</span>
           </a>
@@ -770,7 +804,7 @@ export function App() {
 
             <button
               type="button"
-              className="theme-toggle"
+              className="theme-toggle mono"
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
             >
@@ -786,8 +820,17 @@ export function App() {
           <DownloadPage params={routeParams} onBack={navigateHome} />
         ) : (
           <>
-            <section className="hero-center">
+            <section className="hero-sheet">
+              <div className="hero-kicker-row mono">
+                <span className="hero-kicker-dot" />
+                <span>yt-dlp · ffmpeg · 6-thread direct range</span>
+              </div>
+
               <h1 className="hero-title">{selectedPreset.heading}</h1>
+
+              <p className="hero-subline">
+                Paste a link to inspect supported streams up to 4K with exact file sizes before downloading
+              </p>
 
               <form onSubmit={handleSubmit}>
                 <div className="search-box">
@@ -807,7 +850,7 @@ export function App() {
                     {urlInput && (
                       <button
                         type="button"
-                        className="clear-input"
+                        className="clear-input mono"
                         aria-label="Clear link"
                         onClick={() => {
                           if (autoLaunchTimerRef.current) clearTimeout(autoLaunchTimerRef.current);
@@ -820,55 +863,91 @@ export function App() {
                     )}
                   </div>
                   <button type="submit" className="download-cta">
-                    Download
+                    let&apos;s lick
                   </button>
                 </div>
               </form>
 
-              <p className="hero-subline">
-                Paste a link or press Enter to load supported qualities (up to 4K) and file sizes.
-              </p>
-
               {inputError && <div className="error-banner">{inputError}</div>}
             </section>
 
-            <section className="tiles-grid" aria-label="Quick presets">
+            <section className="presets-row" aria-label="Format presets">
               {PRESET_MODES.map((mode) => (
                 <button
                   key={mode.id}
                   type="button"
-                  className={`tile-btn ${selectedPreset.id === mode.id ? "active" : ""}`}
+                  className={`preset-pill ${selectedPreset.id === mode.id ? "active" : ""}`}
                   onClick={() => {
                     setSelectedPreset(mode);
                     urlInputRef.current?.focus();
                   }}
                 >
-                  <span
-                    className="tile-icon mono"
-                    style={{ background: mode.bg, color: mode.color, fontSize: "10px", fontWeight: 700 }}
-                  >
-                    {mode.shortTag}
-                  </span>
+                  <span className="preset-code">{mode.shortTag}</span>
                   <span>{mode.label}</span>
                 </button>
               ))}
             </section>
 
-            <section className="how-section">
-              <span className="how-tag">Fast Multi-Thread Pipeline</span>
-              <div className="how-grid">
-                <div className="how-step">
-                  <strong>1. Paste any link</strong>
-                  YouTube, TikTok, Instagram, X, Reddit, Vimeo, Twitch, and 1,000+ supported sites.
-                </div>
-                <div className="how-step">
-                  <strong>2. Pick quality &amp; size</strong>
-                  Only supported resolutions (up to 4K) and exact sizes are shown before downloading.
-                </div>
-                <div className="how-step">
-                  <strong>3. Auto-save to device</strong>
-                  Finished media downloads over 6 parallel Range threads from Cloudflare R2 and saves automatically.
-                </div>
+            <section className="stamps-section" aria-label="How Media Licker works">
+              <div className="stamps-header">
+                <h2 className="stamps-heading">How it saves</h2>
+                <span className="stamps-meta mono">1,000+ supported sites · zero server cache</span>
+              </div>
+
+              <div className="stamps-grid">
+                <article className="stamp-card">
+                  <div className="stamp-card-body">
+                    <div className="stamp-top-bar">
+                      <BrandMark />
+                      <span className="stamp-num">01</span>
+                    </div>
+                    <div>
+                      <h3 className="stamp-title">Quality-first inspection.</h3>
+                      <p className="stamp-copy">
+                        Loads only resolutions the source actually provides up to 4K with true byte sizes.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="stamp-art">
+                    <StampArtCoast />
+                  </div>
+                </article>
+
+                <article className="stamp-card stamp-card-flipped">
+                  <div className="stamp-art">
+                    <StampArtSky />
+                  </div>
+                  <div className="stamp-card-body">
+                    <div>
+                      <h3 className="stamp-title">Single-pass extraction.</h3>
+                      <p className="stamp-copy">
+                        Strict H.264 + AAC faststart MP4s and native 2K/4K WEBM assembled inside yt-dlp.
+                      </p>
+                    </div>
+                    <div className="stamp-top-bar">
+                      <BrandMark />
+                      <span className="stamp-num">02</span>
+                    </div>
+                  </div>
+                </article>
+
+                <article className="stamp-card">
+                  <div className="stamp-card-body">
+                    <div className="stamp-top-bar">
+                      <BrandMark />
+                      <span className="stamp-num">03</span>
+                    </div>
+                    <div>
+                      <h3 className="stamp-title">Direct six-thread save.</h3>
+                      <p className="stamp-copy">
+                        Streams HTTP Range chunks directly to your device and removes temp files right after.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="stamp-art">
+                    <StampArtTerraces />
+                  </div>
+                </article>
               </div>
             </section>
           </>
@@ -876,7 +955,11 @@ export function App() {
       </main>
 
       <footer className="footer">
-        Media Licker · Powered by yt-dlp, ffmpeg, Cloudflare Pages, Workers &amp; R2
+        Media Licker · Open source by{" "}
+        <a href="https://github.com/zidhuxdev/Media-Licker" target="_blank" rel="noreferrer">
+          zidhuxd
+        </a>{" "}
+        · yt-dlp, FFmpeg, Cloudflare Pages &amp; Workers, Railway
       </footer>
     </div>
   );
