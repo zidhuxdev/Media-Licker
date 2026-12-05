@@ -49,6 +49,15 @@ function formatDuration(sec: number | null): string {
     : `${m}:${String(r).padStart(2, "0")}`;
 }
 
+/* What the loading overlay says as the wait grows, so a slow site never looks stuck. */
+function probeMessage(seconds: number): string {
+  if (seconds < 4) return "Inspecting your link…";
+  if (seconds < 10) return "Reading the available qualities…";
+  if (seconds < 20) return "Measuring exact file sizes…";
+  if (seconds < 40) return "Some sites take a little longer…";
+  return "Still working, hang tight…";
+}
+
 function formatBytes(bytes: number | null): string {
   if (!bytes || bytes <= 0) return "";
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -152,6 +161,17 @@ function DownloadPage({
   const [probeInfo, setProbeInfo] = useState<ProbeInfo | null>(null);
   const [probing, setProbing] = useState(true);
   const [probeError, setProbeError] = useState<string | null>(null);
+  const [probeSeconds, setProbeSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!probing) return;
+    setProbeSeconds(0);
+    const started = Date.now();
+    const t = window.setInterval(() => {
+      setProbeSeconds(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [probing]);
 
   const [selectedQualityId, setSelectedQualityId] = useState<string | null>(null);
   const [job, setJob] = useState<MediaJob | null>(null);
@@ -385,34 +405,79 @@ function DownloadPage({
         <button type="button" className="back-btn" onClick={onBack}>
           ← New link
         </button>
-        <span className="mono" style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-          Max 4K · Single-pass yt-dlp + 6-thread Range
-        </span>
       </div>
 
-      <div className="dl-card">
-        <div className="dl-media-row">
-          <div className="dl-thumb-box">
-            {thumb ? <img src={thumb} alt={title} /> : <span>{probing ? "Inspecting…" : "No thumbnail"}</span>}
-          </div>
-          <div>
-            <h2 className="dl-title">{title}</h2>
-            <div className="dl-meta mono">
-              {extractor && <span className="meta-pill">{extractor}</span>}
-              {duration != null && <span className="meta-pill">{formatDuration(duration)}</span>}
-              {probeInfo?.maxHeight && (
-                <span className="meta-pill">
-                  Max {probeInfo.maxHeight >= 2160 ? "4K (2160p)" : `${probeInfo.maxHeight}p`}
-                </span>
-              )}
+      <div className={`dl-card ${probing ? "is-probing" : ""}`}>
+        {probing && (
+          <div className="probe-overlay">
+            <div className="probe-panel" role="status" aria-live="polite">
+              <span className="probe-spinner" aria-hidden="true" />
+              <div className="probe-text">
+                <span className="probe-msg">{probeMessage(probeSeconds)}</span>
+                <span className="probe-time mono">{probeSeconds}s</span>
+              </div>
+              <span className="probe-bar" aria-hidden="true">
+                <span />
+              </span>
             </div>
           </div>
+        )}
+        <div className="dl-media-row">
+          <div className="dl-thumb-box">
+            {thumb ? (
+              <img src={thumb} alt={title} />
+            ) : probing ? (
+              <span className="skel skel-fill" aria-hidden="true" />
+            ) : (
+              <span>No thumbnail</span>
+            )}
+          </div>
+          {probing && !probeInfo ? (
+            <div className="skel-head" aria-hidden="true">
+              <span className="skel skel-line" style={{ width: "92%" }} />
+              <span className="skel skel-line" style={{ width: "64%" }} />
+              <div className="skel-pills">
+                <span className="skel skel-pill" style={{ width: 64 }} />
+                <span className="skel skel-pill" style={{ width: 48 }} />
+                <span className="skel skel-pill" style={{ width: 88 }} />
+              </div>
+            </div>
+          ) : (
+            <div>
+              <h2 className="dl-title">{title}</h2>
+              <div className="dl-meta mono">
+                {extractor && <span className="meta-pill">{extractor}</span>}
+                {duration != null && <span className="meta-pill">{formatDuration(duration)}</span>}
+                {probeInfo?.maxHeight && (
+                  <span className="meta-pill">
+                    Max {probeInfo.maxHeight >= 2160 ? "4K (2160p)" : `${probeInfo.maxHeight}p`}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {probing && (
-          <div className="probe-loading">
-            Loading supported qualities and exact stream sizes…
-          </div>
+          <>
+            <div className="quality-list" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div className="quality-row skel-row" key={i}>
+                  <div className="quality-row-top">
+                    <div className="quality-row-info">
+                      <span className="skel skel-label" style={{ width: [96, 84, 104, 72][i] }} />
+                      <span className="skel skel-tag" />
+                      <span className="skel skel-tag" style={{ width: 40 }} />
+                    </div>
+                    <div className="quality-row-right">
+                      <span className="skel skel-size" />
+                      <span className="skel skel-btn" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {probeError && (
@@ -542,18 +607,8 @@ function DownloadPage({
   );
 }
 
-/* ── Theme follows the device's light / dark setting ────────────────────── */
-type ThemeMode = "light" | "dark";
-
-const DARK_QUERY = "(prefers-color-scheme: dark)";
-
-function readSystemTheme(): ThemeMode {
-  return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
-}
-
 /* ── Root Application ───────────────────────────────────────────────────── */
 export function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() => readSystemTheme());
   const [routeParams, setRouteParams] = useState<DownloadRouteParams | null>(() =>
     parseRouteFromLocation(),
   );
@@ -561,20 +616,6 @@ export function App() {
   const [inputError, setInputError] = useState<string | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const autoLaunchTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#111110" : "#f6f4ef");
-  }, [theme]);
-
-  useEffect(() => {
-    const mq = window.matchMedia?.(DARK_QUERY);
-    if (!mq) return;
-    const onChange = () => setTheme(mq.matches ? "dark" : "light");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   useEffect(() => {
     const onPop = () => setRouteParams(parseRouteFromLocation());
