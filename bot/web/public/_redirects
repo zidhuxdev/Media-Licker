@@ -1,2 +1,3 @@
-/lick/*  /index.html  200
-/download  /index.html  200
+# App routes that have no file of their own: serve the app shell (/ = index.html).
+/lick/*  /  200
+/download  /  200

@@ -863,7 +863,8 @@ export function App({ ssrPath = "/" }: { ssrPath?: string } = {}) {
   // keep the tab title right when moving between pages without a reload
   useEffect(() => {
     if (notFound) document.title = "Page not found | Media Licker";
-    else if (!routeParams) document.title = seoPage.title;
+    else if (routeParams) document.title = "Pick a quality | Media Licker";
+    else document.title = seoPage.title;
   }, [seoPage, routeParams, notFound]);
 
   const launchUrl = useCallback(
