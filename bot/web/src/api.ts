@@ -91,3 +91,18 @@ export async function deleteDownloadJob(jobId: string): Promise<void> {
 export async function releaseJobTempFile(jobId: string): Promise<void> {
   await requestJson(`/api/jobs/${encodeURIComponent(jobId)}/release`, { method: "POST" });
 }
+
+/** Make a 10-minute /lick/{id} link so the media URL never appears in the address bar. */
+export async function createLickLink(url: string): Promise<{ id: string; expiresAt: number }> {
+  const res = await requestJson<{ id: string; expiresAt: number }>("/api/links", {
+    method: "POST",
+    body: JSON.stringify({ url }),
+  });
+  return { id: res.id, expiresAt: res.expiresAt };
+}
+
+/** Turn a /lick/{id} back into its media URL. Throws once the link has expired. */
+export async function resolveLickLink(id: string, signal?: AbortSignal): Promise<string> {
+  const res = await requestJson<{ url: string }>(`/api/links/${encodeURIComponent(id)}`, { signal });
+  return res.url;
+}

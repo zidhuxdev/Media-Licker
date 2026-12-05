@@ -27,7 +27,7 @@
   - Enforces strict **H.264 + AAC + `+faststart` MP4** compatibility inside `yt-dlp` extraction for `1080p` and below (and native H.264 sources) so files play smoothly on macOS QuickTime, iOS, Safari, and Windows.
   - Serves native **VP9 + Opus WEBM** for `2K 1440p` and `4K 2160p` streams with zero slow server-side CPU re-encoding.
 - **6-Thread Direct HTTP Range Downloads:** Splits completed media files into 6 concurrent HTTP `206 Partial Content` byte-range streams with live inline progress, speed, and automatic device save (`cache-control: no-store`, immediate post-transfer server temp cleanup).
-- **Clean Studio UI:** One link box, instant paste navigation (`/download?url=...`), a dark glass design that works on phones, and inline per-row progress controls.
+- **Clean Studio UI:** One link box, paste-to-open `/lick/{id}` pages that hide the link and expire after 10 minutes, a dark glass design that works on phones, and inline per-row progress controls.
 - **Dual Web + Telegram Bot:** Shared `JobManager` engine supporting Telegram Bot API webhooks (49 MB auto-fit) or optional Local Bot API / GramJS MTProto for up to 2 GB uploads.
 - **Built-in Security & Reliability:** Multi-layer SSRF guard (IPv4, IPv6, NAT64, CGNAT, fail-closed DNS), Durable Object sliding-window rate limiting (`EdgeGuard`), timing-safe internal secrets, and bundled `bgutil` PO token provider support.
 

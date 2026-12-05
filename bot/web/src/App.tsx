@@ -3,20 +3,17 @@ import {
   apiUrl,
   cancelDownloadJob,
   createDownloadJob,
+  createLickLink,
   getClientId,
   probeMediaUrl,
   releaseJobTempFile,
+  resolveLickLink,
 } from "./api";
 import { multiThreadDownload, triggerDirectSave, type TransferProgress } from "./chunk-downloader";
 import type { MediaJob, ProbeInfo, ProbedQualityOption } from "./types";
 
 /* One form for every link: the download page then lists every quality the
    source offers (video, audio and thumbnail), so no category picker is needed. */
-const DEFAULT_MODE = {
-  downloadType: "video",
-  format: "mp4",
-  quality: "best",
-} as const;
 
 /* ── Landing page content ─────────────────────────────────────────────── */
 const STEPS = [
@@ -191,25 +188,29 @@ function IconGitHub() {
   );
 }
 
-/* ── /download Page Component ───────────────────────────────────────────── */
+/* ── /lick/{id} Page Component ─────────────────────────────────────────────
+   The address bar only shows a random id that expires after 10 minutes; the
+   media URL is looked up from the server (or carried in history state). */
 interface DownloadRouteParams {
-  url: string;
-  downloadType: string;
-  format: string;
-  quality: string;
+  lickId: string;
+  url?: string;
 }
 
+const LICK_PATH = /^\/lick\/([A-Za-z0-9_-]{10})\/?$/;
+
 function parseRouteFromLocation(): DownloadRouteParams | null {
+  const m = window.location.pathname.match(LICK_PATH);
+  if (!m) return null;
+  const state = window.history.state as { lickUrl?: unknown } | null;
+  const url = typeof state?.lickUrl === "string" && isValidHttpUrl(state.lickUrl) ? state.lickUrl : undefined;
+  return { lickId: m[1], url };
+}
+
+/** Old /download?url=... links: the media URL to move onto a /lick/{id} link. */
+function legacyDownloadUrl(): string | null {
   if (window.location.pathname !== "/download") return null;
-  const sp = new URLSearchParams(window.location.search);
-  const url = sp.get("url") || "";
-  if (!isValidHttpUrl(url)) return null;
-  return {
-    url,
-    downloadType: sp.get("type") || "video",
-    format: sp.get("format") || "mp4",
-    quality: sp.get("quality") || "best",
-  };
+  const url = new URLSearchParams(window.location.search).get("url") || "";
+  return isValidHttpUrl(url) ? url : null;
 }
 
 function DownloadPage({
@@ -219,6 +220,7 @@ function DownloadPage({
   params: DownloadRouteParams;
   onBack: () => void;
 }) {
+  const [mediaUrl, setMediaUrl] = useState<string | null>(params.url ?? null);
   const [probeInfo, setProbeInfo] = useState<ProbeInfo | null>(null);
   const [probing, setProbing] = useState(true);
   const [probeError, setProbeError] = useState<string | null>(null);
@@ -306,7 +308,11 @@ function DownloadPage({
     setProbeError(null);
     setProbeInfo(null);
 
-    probeMediaUrl(params.url, probeAc.signal)
+    (async () => {
+      const url = mediaUrl ?? (await resolveLickLink(params.lickId, probeAc.signal));
+      setMediaUrl(url);
+      return probeMediaUrl(url, probeAc.signal);
+    })()
       .then((info) => {
         setProbeInfo(info);
         setProbing(false);
@@ -319,7 +325,9 @@ function DownloadPage({
       });
 
     return () => probeAc.abort();
-  }, [params.url]);
+    // mediaUrl is read once per load; resolving it must not re-trigger the probe
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.lickId]);
 
   useEffect(() => {
     const cancelProbe = loadProbe();
@@ -355,8 +363,9 @@ function DownloadPage({
       };
 
       try {
+        if (!mediaUrl) throw new Error("This link has expired. Paste it again to get a new one.");
         const created = await createDownloadJob({
-          url: params.url,
+          url: mediaUrl,
           downloadType: opt.downloadType,
           codec: "auto",
           format: opt.format,
@@ -406,10 +415,10 @@ function DownloadPage({
         if (active) setDownloadError((err as Error).message);
       }
     },
-    [params.url, probeInfo, startMultiThreadSave, clearCachedBlob],
+    [mediaUrl, probeInfo, startMultiThreadSave, clearCachedBlob],
   );
 
-  const title = probeInfo?.title || job?.title || params.url;
+  const title = probeInfo?.title || job?.title || mediaUrl || "Your link";
   const thumb = probeInfo?.thumbnail || job?.thumbnail;
   const duration = probeInfo?.duration ?? job?.duration ?? null;
   const extractor = probeInfo?.extractor || job?.extractor;
@@ -544,14 +553,16 @@ function DownloadPage({
         {probeError && (
           <div className="error-banner" style={{ marginBottom: "18px" }}>
             {probeError}{" "}
-            <button
-              type="button"
-              className="back-btn"
-              style={{ marginLeft: "10px", padding: "3px 10px" }}
-              onClick={loadProbe}
-            >
-              Retry
-            </button>
+            {!/expired/i.test(probeError) && (
+              <button
+                type="button"
+                className="back-btn"
+                style={{ marginLeft: "10px", padding: "3px 10px" }}
+                onClick={loadProbe}
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 
@@ -698,20 +709,35 @@ export function App() {
     };
   }, []);
 
-  const navigateToDownload = useCallback((next: DownloadRouteParams) => {
+  const [launching, setLaunching] = useState(false);
+
+  // Make a 10-minute /lick/{id} link, then open it. The media URL rides in history
+  // state so the page needs no extra lookup; reloads and shared links resolve the id.
+  const navigateToDownload = useCallback(async (url: string, { replace = false } = {}) => {
     if (autoLaunchTimerRef.current) {
       clearTimeout(autoLaunchTimerRef.current);
       autoLaunchTimerRef.current = null;
     }
-    const sp = new URLSearchParams({
-      url: next.url,
-      type: next.downloadType,
-      format: next.format,
-      quality: next.quality,
-    });
-    window.history.pushState({}, "", `/download?${sp.toString()}`);
-    setRouteParams(next);
+    setLaunching(true);
+    try {
+      const { id } = await createLickLink(url);
+      const state = { lickUrl: url };
+      if (replace) window.history.replaceState(state, "", `/lick/${id}`);
+      else window.history.pushState(state, "", `/lick/${id}`);
+      setRouteParams({ lickId: id, url });
+    } catch (err) {
+      if (replace) window.history.replaceState({}, "", "/");
+      setInputError((err as Error).message || "Could not open that link.");
+    } finally {
+      setLaunching(false);
+    }
   }, []);
+
+  // Old /download?url=... links move onto a /lick/{id} link
+  useEffect(() => {
+    const legacy = legacyDownloadUrl();
+    if (legacy) void navigateToDownload(legacy, { replace: true });
+  }, [navigateToDownload]);
 
   const navigateHome = useCallback(() => {
     if (autoLaunchTimerRef.current) {
@@ -732,14 +758,10 @@ export function App() {
         return;
       }
       setInputError(null);
-      navigateToDownload({
-        url: trimmed,
-        downloadType: DEFAULT_MODE.downloadType,
-        format: DEFAULT_MODE.format,
-        quality: DEFAULT_MODE.quality,
-      });
+      if (launching) return;
+      void navigateToDownload(trimmed);
     },
-    [navigateToDownload],
+    [navigateToDownload, launching],
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -844,8 +866,8 @@ export function App() {
                       </button>
                     )}
                   </div>
-                  <button type="submit" className="download-cta">
-                    let&apos;s lick
+                  <button type="submit" className="download-cta" disabled={launching} aria-busy={launching}>
+                    {launching ? "licking…" : <>let&apos;s lick</>}
                   </button>
                 </div>
               </form>

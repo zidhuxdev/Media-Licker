@@ -3,9 +3,10 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { getPublicCatalog, InvalidOptionError } from "./format-catalog.js";
 import { cleanUserError } from "./job-manager.js";
+import { createLickLinkStore } from "./lick-links.js";
 import { log } from "./logger.js";
 import { createRateLimiter } from "./rate-limit.js";
-import { UnsafeUrlError } from "./url-guard.js";
+import { assertSafeUrl, UnsafeUrlError } from "./url-guard.js";
 
 const MAX_JSON_BODY = 64 * 1024; // 64 KB cap for JSON API bodies
 
@@ -87,7 +88,7 @@ function handleApiError(res, err) {
   json(res, isExtractorError ? 422 : 500, { ok: false, error: cleanUserError(err) });
 }
 
-export function createApiRouter({ config, jobManager, bot }) {
+export function createApiRouter({ config, jobManager, bot, lickLinks = createLickLinkStore() }) {
   const limiter = createRateLimiter({
     windowMs: config.rateLimitWindowMs,
     max: config.rateLimitMax,
@@ -174,6 +175,35 @@ export function createApiRouter({ config, jobManager, bot }) {
     // ── Format Catalog ────────────────────────────────────────────────────
     if (req.method === "GET" && pathname === "/api/formats") {
       json(res, 200, { ok: true, catalog: getPublicCatalog() });
+      return true;
+    }
+
+    // ── Short-lived /lick/{id} links (10 min) ─────────────────────────────
+    if (req.method === "POST" && pathname === "/api/links") {
+      if (!enforceRateLimit(req, res)) return true;
+      try {
+        const body = await readJsonBody(req);
+        if (!body.url) {
+          json(res, 400, { ok: false, error: "url is required." });
+          return true;
+        }
+        const safeUrl = await assertSafeUrl(body.url, { allowPrivate: config.allowPrivateAddresses });
+        const link = lickLinks.create(safeUrl);
+        json(res, 201, { ok: true, id: link.id, expiresAt: link.expiresAt });
+      } catch (err) {
+        handleApiError(res, err);
+      }
+      return true;
+    }
+
+    const linkMatch = pathname.match(/^\/api\/links\/([A-Za-z0-9_-]+)$/);
+    if (req.method === "GET" && linkMatch) {
+      const link = lickLinks.get(linkMatch[1]);
+      if (!link) {
+        json(res, 404, { ok: false, error: "This link has expired. Paste it again to get a new one." });
+        return true;
+      }
+      json(res, 200, { ok: true, url: link.url, expiresAt: link.expiresAt });
       return true;
     }
 

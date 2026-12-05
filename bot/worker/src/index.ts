@@ -134,7 +134,10 @@ export default {
       }
 
       // ── Edge Rate Limit + SSRF Pre-check for Probe & Job Creation ─────────
-      if (request.method === "POST" && (pathname === "/api/probe" || pathname === "/api/jobs")) {
+      if (
+        request.method === "POST" &&
+        (pathname === "/api/probe" || pathname === "/api/jobs" || pathname === "/api/links")
+      ) {
         const rate = await checkEdgeRateLimit(request, env);
         if (!rate.allowed) {
           return jsonError(429, "Rate limit exceeded. Retry shortly.", request, env, {
