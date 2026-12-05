@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { buildYtDlpArgs } from "./dl-formats.js";
-import { ensureCompatibleVideo } from "./ffmpeg.js";
+import { ensureCompatibleVideo, probeVideo } from "./ffmpeg.js";
 import { resolveSelection } from "./format-catalog.js";
 import { log } from "./logger.js";
 import { spawnYtDlp } from "./ytdlp.js";
@@ -436,8 +436,38 @@ export async function downloadMedia(
     let videoWidth = 0;
     let videoHeight = 0;
 
-    // Web downloads finish directly inside yt-dlp (no post-extraction ffmpeg pass);
-    // only Telegram uploads enforce H.264 + 49 MB fit checks via ensureCompatibleVideo.
+    // Web downloads normally finish inside yt-dlp. The one exception: an MP4 whose video is
+    // not H.264 (Instagram serves VP9 in MP4), which iPhone Photos, Files and QuickTime
+    // cannot play. Those are converted to H.264 so "MP4" always means "plays everywhere".
+    const wantsPlayableMp4 =
+      !isTelegram &&
+      selection.downloadType === "video" &&
+      (selection.format === "mp4" || selection.format === "ios") &&
+      /\.mp4$/i.test(raw);
+    if (wantsPlayableMp4) {
+      const rawProbe = await probeVideo(config.ffprobePath, raw, { signal });
+      if (rawProbe.vcodec && rawProbe.vcodec !== "h264") {
+        log("info", "web MP4 is not H.264 — converting so it plays on iPhone", {
+          fromCodec: rawProbe.vcodec,
+          height: rawProbe.height,
+          duration: rawProbe.duration,
+        });
+        onProgress?.({ phase: "postprocessing", percent: 99 });
+        // isHighLimit: false keeps quality-based CRF 20 instead of matching the VP9 file size,
+        // which would look softer in H.264. maxBytes: 0 means no size cap.
+        const result = await ensureCompatibleVideo(config, raw, {
+          maxBytes: 0,
+          isHighLimit: false,
+          forceH264: true,
+          signal,
+        });
+        ready = result.path;
+        videoWidth = result.width || 0;
+        videoHeight = result.height || 0;
+      }
+    }
+
+    // Telegram uploads always enforce H.264 + the 49 MB fit check.
     if (isTelegram && selection.downloadType === "video") {
       onProgress?.({ phase: "postprocessing", percent: 99 });
       const result = await ensureCompatibleVideo(config, raw, {
