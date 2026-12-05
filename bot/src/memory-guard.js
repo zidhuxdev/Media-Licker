@@ -38,6 +38,22 @@ function readLimitBytes() {
   return 1024 * 1024 * 1024;
 }
 
+/**
+ * Memory a process really costs: PSS splits shared pages (the Python and Node
+ * libraries every yt-dlp/node shares) between the processes using them, so the
+ * total is not counted several times over. Falls back to RSS.
+ */
+function readMemoryBytes(pid) {
+  try {
+    const m = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+) kB/m);
+    if (m) return Number(m[1]) * 1024;
+  } catch {
+    // older kernels
+  }
+  const statm = readFileSync(`/proc/${pid}/statm`, "utf8").split(" ");
+  return Number(statm[1]) * PAGE_SIZE;
+}
+
 /** Drop credentials from anything that looks like a URL (proxy, cookies…). */
 function redact(text) {
   return text.replace(/\/\/[^/\s@]+@/g, "//***@");
@@ -55,8 +71,7 @@ export function listProcesses() {
     if (!/^\d+$/.test(name)) continue;
     const pid = Number(name);
     try {
-      const statm = readFileSync(`/proc/${pid}/statm`, "utf8").split(" ");
-      const rss = Number(statm[1]) * PAGE_SIZE;
+      const rss = readMemoryBytes(pid);
       if (!rss) continue;
       const argv = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
       const exe = basename(argv[0] || "?");
