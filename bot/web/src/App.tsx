@@ -747,11 +747,6 @@ export function App() {
         ) : (
           <>
             <section className="hero-sheet">
-              <div className="hero-kicker-row mono">
-                <span className="hero-kicker-dot" />
-                <span>Open source · Up to 4K · Straight to your device</span>
-              </div>
-
               <h1 className="hero-title">Extract Video &amp; Audio</h1>
 
               <p className="hero-subline">
@@ -765,7 +760,7 @@ export function App() {
                       ref={urlInputRef}
                       type="url"
                       className="search-input"
-                      placeholder="Paste any link: YouTube, TikTok, Instagram, X and more"
+                      placeholder="Paste any video link"
                       value={urlInput}
                       onChange={(e) => handleInputChange(e.target.value)}
                       onPaste={handlePaste}
