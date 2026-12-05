@@ -1275,15 +1275,6 @@ body {
   overflow: hidden;
 }
 
-/* thin blue rail that ties the three steps together */
-.step::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--accent-grad);
-}
-
 .step-num {
   display: inline-grid;
   place-items: center;
@@ -1743,4 +1734,14 @@ section[id] { scroll-margin-top: 24px; }
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* "let's lick": no blue glow, at rest or on hover; keep the glass highlights */
+.download-cta,
+.download-cta:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 16px rgba(160, 180, 255, 0.25),
+    0 10px 24px -12px rgba(0, 0, 0, 0.75);
 }
