@@ -10,99 +10,13 @@ import {
 import { multiThreadDownload, triggerDirectSave, type TransferProgress } from "./chunk-downloader";
 import type { MediaJob, ProbeInfo, ProbedQualityOption } from "./types";
 
-interface PresetMode {
-  id: string;
-  label: string;
-  heading: string;
-  placeholder: string;
-  downloadType: string;
-  format: string;
-  quality: string;
-  shortTag: string;
-}
-
-const PRESET_MODES: PresetMode[] = [
-  {
-    id: "youtube",
-    label: "YouTube",
-    heading: "Extract Video & Audio",
-    placeholder: "Paste any YouTube or media link here",
-    downloadType: "video",
-    format: "mp4",
-    quality: "best",
-    shortTag: "YT",
-  },
-  {
-    id: "mp4",
-    label: "Video MP4",
-    heading: "Direct MP4 Extractor",
-    placeholder: "Paste link to inspect streams up to 4K",
-    downloadType: "video",
-    format: "mp4",
-    quality: "best",
-    shortTag: "MP4",
-  },
-  {
-    id: "1080",
-    label: "1080p Full HD",
-    heading: "1080p H.264 MP4",
-    placeholder: "Paste link for 1080p Full HD MP4",
-    downloadType: "video",
-    format: "mp4",
-    quality: "1080",
-    shortTag: "HD",
-  },
-  {
-    id: "mp3",
-    label: "Audio MP3",
-    heading: "320kbps MP3 Audio",
-    placeholder: "Paste link to extract tagged MP3 audio",
-    downloadType: "audio",
-    format: "mp3",
-    quality: "best",
-    shortTag: "MP3",
-  },
-  {
-    id: "tiktok",
-    label: "TikTok",
-    heading: "TikTok Video Saver",
-    placeholder: "Paste your TikTok clip link here",
-    downloadType: "video",
-    format: "mp4",
-    quality: "best",
-    shortTag: "TT",
-  },
-  {
-    id: "instagram",
-    label: "Instagram",
-    heading: "Instagram Reels & Video",
-    placeholder: "Paste Instagram Reel or post link here",
-    downloadType: "video",
-    format: "mp4",
-    quality: "best",
-    shortTag: "IG",
-  },
-  {
-    id: "x",
-    label: "X / Twitter",
-    heading: "X / Twitter Video",
-    placeholder: "Paste X (Twitter) post link here",
-    downloadType: "video",
-    format: "mp4",
-    quality: "best",
-    shortTag: "X",
-  },
-  {
-    id: "thumb",
-    label: "Thumbnail",
-    heading: "Cover Art & Thumbnail",
-    placeholder: "Paste link to grab full-res JPG cover",
-    downloadType: "thumbnail",
-    format: "jpg",
-    quality: "best",
-    shortTag: "JPG",
-  },
-];
+/* One form for every link: the download page then lists every quality the
+   source offers (video, audio and thumbnail), so no category picker is needed. */
+const DEFAULT_MODE = {
+  downloadType: "video",
+  format: "mp4",
+  quality: "best",
+} as const;
 
 function isValidHttpUrl(value: string): boolean {
   try {
@@ -199,19 +113,10 @@ function StampArtTerraces() {
   );
 }
 
-function IconSun() {
+function IconGitHub() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-    </svg>
-  );
-}
-
-function IconMoon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
     </svg>
   );
 }
@@ -637,26 +542,21 @@ function DownloadPage({
   );
 }
 
-/* ── Theme Persistence ──────────────────────────────────────────────────── */
+/* ── Theme follows the device's light / dark setting ────────────────────── */
 type ThemeMode = "light" | "dark";
 
-function readInitialTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem("media_licker_theme");
-    if (saved === "dark" || saved === "light") return saved;
-  } catch {
-    // ignore
-  }
-  return "light";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function readSystemTheme(): ThemeMode {
+  return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
 }
 
 /* ── Root Application ───────────────────────────────────────────────────── */
 export function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() => readInitialTheme());
+  const [theme, setTheme] = useState<ThemeMode>(() => readSystemTheme());
   const [routeParams, setRouteParams] = useState<DownloadRouteParams | null>(() =>
     parseRouteFromLocation(),
   );
-  const [selectedPreset, setSelectedPreset] = useState<PresetMode>(PRESET_MODES[0]);
   const [urlInput, setUrlInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
@@ -664,14 +564,17 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem("media_licker_theme", theme);
-    } catch {
-      // ignore
-    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", theme === "dark" ? "#111110" : "#f6f4ef");
   }, [theme]);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.(DARK_QUERY);
+    if (!mq) return;
+    const onChange = () => setTheme(mq.matches ? "dark" : "light");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   useEffect(() => {
     const onPop = () => setRouteParams(parseRouteFromLocation());
@@ -729,12 +632,12 @@ export function App() {
       setInputError(null);
       navigateToDownload({
         url: trimmed,
-        downloadType: selectedPreset.downloadType,
-        format: selectedPreset.format,
-        quality: selectedPreset.quality,
+        downloadType: DEFAULT_MODE.downloadType,
+        format: DEFAULT_MODE.format,
+        quality: DEFAULT_MODE.quality,
       });
     },
-    [navigateToDownload, selectedPreset],
+    [navigateToDownload],
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -783,35 +686,17 @@ export function App() {
             <span>Media Licker</span>
           </a>
 
-          <nav className="nav-links" aria-label="Platforms">
-            {["youtube", "instagram", "tiktok", "x", "mp3"].map((id) => {
-              const mode = PRESET_MODES.find((m) => m.id === id)!;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`nav-link ${!routeParams && selectedPreset.id === id ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedPreset(mode);
-                    if (routeParams) navigateHome();
-                    else urlInputRef.current?.focus();
-                  }}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              className="theme-toggle mono"
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+          <div className="nav-links">
+            <a
+              className="footer-btn"
+              href="https://github.com/zidhuxdev/Media-Licker"
+              target="_blank"
+              rel="noreferrer"
             >
-              {theme === "dark" ? <IconSun /> : <IconMoon />}
-              <span>{theme === "dark" ? "Light" : "Dark"}</span>
-            </button>
-          </nav>
+              <IconGitHub />
+              <span>GitHub</span>
+            </a>
+          </div>
         </div>
       </header>
 
@@ -823,10 +708,10 @@ export function App() {
             <section className="hero-sheet">
               <div className="hero-kicker-row mono">
                 <span className="hero-kicker-dot" />
-                <span>yt-dlp · ffmpeg · 6-thread direct range</span>
+                <span>Open source · Up to 4K · Straight to your device</span>
               </div>
 
-              <h1 className="hero-title">{selectedPreset.heading}</h1>
+              <h1 className="hero-title">Extract Video &amp; Audio</h1>
 
               <p className="hero-subline">
                 Paste a link to inspect supported streams up to 4K with exact file sizes before downloading
@@ -839,7 +724,7 @@ export function App() {
                       ref={urlInputRef}
                       type="url"
                       className="search-input"
-                      placeholder={selectedPreset.placeholder}
+                      placeholder="Paste any link: YouTube, TikTok, Instagram, X and more"
                       value={urlInput}
                       onChange={(e) => handleInputChange(e.target.value)}
                       onPaste={handlePaste}
@@ -871,27 +756,10 @@ export function App() {
               {inputError && <div className="error-banner">{inputError}</div>}
             </section>
 
-            <section className="presets-row" aria-label="Format presets">
-              {PRESET_MODES.map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  className={`preset-pill ${selectedPreset.id === mode.id ? "active" : ""}`}
-                  onClick={() => {
-                    setSelectedPreset(mode);
-                    urlInputRef.current?.focus();
-                  }}
-                >
-                  <span className="preset-code">{mode.shortTag}</span>
-                  <span>{mode.label}</span>
-                </button>
-              ))}
-            </section>
-
             <section className="stamps-section" aria-label="How Media Licker works">
               <div className="stamps-header">
                 <h2 className="stamps-heading">How it saves</h2>
-                <span className="stamps-meta mono">1,000+ supported sites · zero server cache</span>
+                <span className="stamps-meta mono">1,000+ supported sites</span>
               </div>
 
               <div className="stamps-grid">
@@ -955,11 +823,18 @@ export function App() {
       </main>
 
       <footer className="footer">
-        Media Licker · Open source by{" "}
-        <a href="https://github.com/zidhuxdev/Media-Licker" target="_blank" rel="noreferrer">
-          zidhuxd
-        </a>{" "}
-        · yt-dlp, FFmpeg, Cloudflare Pages &amp; Workers, Railway
+        <a
+          className="footer-btn"
+          href="https://github.com/zidhuxdev/Media-Licker"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <IconGitHub />
+          <span>GitHub</span>
+        </a>
+        <a className="footer-btn" href="https://github.com/zidhuxdev" target="_blank" rel="noreferrer">
+          <span>Open source by zidhuxd</span>
+        </a>
       </footer>
     </div>
   );
