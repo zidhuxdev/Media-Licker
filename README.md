@@ -27,70 +27,49 @@
   - Enforces strict **H.264 + AAC + `+faststart` MP4** compatibility inside `yt-dlp` extraction for `1080p` and below (and native H.264 sources) so files play smoothly on macOS QuickTime, iOS, Safari, and Windows.
   - Serves native **VP9 + Opus WEBM** for `2K 1440p` and `4K 2160p` streams with zero slow server-side CPU re-encoding.
 - **6-Thread Direct HTTP Range Downloads:** Splits completed media files into 6 concurrent HTTP `206 Partial Content` byte-range streams with live inline progress, speed, and automatic device save (`cache-control: no-store`, immediate post-transfer server temp cleanup).
-- **Clean Studio UI:** Auto-focused URL bar, instant paste navigation (`/download?url=...`), Light & Dark (black/white) theme toggle, and inline per-row progress controls.
+- **Clean Studio UI:** One link box, instant paste navigation (`/download?url=...`), a dark glass design that works on phones, and inline per-row progress controls.
 - **Dual Web + Telegram Bot:** Shared `JobManager` engine supporting Telegram Bot API webhooks (49 MB auto-fit) or optional Local Bot API / GramJS MTProto for up to 2 GB uploads.
 - **Built-in Security & Reliability:** Multi-layer SSRF guard (IPv4, IPv6, NAT64, CGNAT, fail-closed DNS), Durable Object sliding-window rate limiting (`EdgeGuard`), timing-safe internal secrets, and bundled `bgutil` PO token provider support.
 
 ---
 
-## Architecture
+## Run it on your computer
 
-```mermaid
-flowchart LR
-  User["Browser / Telegram"] --> Pages["Cloudflare Pages (React + Vite)"]
-  Pages -->|"/api/probe, /api/jobs, /api/events"| Worker["Cloudflare Worker + EdgeGuard DO"]
-  Worker -->|"x-internal-secret"| Backend["Railway Node.js + yt-dlp + FFmpeg + bgutil"]
-  Backend -->|"HTTP 206 Range (no-store)"| User
+**1. Install the three tools it needs** (one time only):
+
+| Your system | Command |
+|---|---|
+| macOS ([Homebrew](https://brew.sh)) | `brew install node yt-dlp ffmpeg` |
+| Windows | `winget install OpenJS.NodeJS.LTS yt-dlp.yt-dlp Gyan.FFmpeg` |
+| Linux | Install [Node.js 20+](https://nodejs.org), then `sudo apt install ffmpeg` and `pipx install yt-dlp` |
+
+**2. Download the project and install it:**
+
+```bash
+git clone https://github.com/zidhuxdev/Media-Licker.git
+cd Media-Licker/bot
+npm run setup
 ```
 
-| Component | Stack | Location |
-|---|---|---|
-| **Web Frontend** | React 19, TypeScript, Vite | [`bot/web/`](./bot/web) |
-| **Edge API Gateway** | Cloudflare Workers + Durable Objects | [`bot/worker/`](./bot/worker) |
-| **Downloader & Bot** | Node.js 22, `yt-dlp`, `FFmpeg`, Telegraf | [`bot/src/`](./bot/src) |
-| **Test Suite** | `node --test` | [`bot/test/`](./bot/test) |
+**3. Start it** (two terminal windows, both inside `Media-Licker/bot`):
+
+```bash
+npm run dev        # window 1: the downloader
+```
+
+```bash
+npm run dev:web    # window 2: the website
+```
+
+Open **http://localhost:5173** and paste a link. That's it.
+
+> The Telegram bot is optional. To turn it on, copy `env.example` to `.env` and put your bot token from [@BotFather](https://t.me/BotFather) in `BOT_TOKEN`.
 
 ---
 
-## Quick Start (Local Development)
+## Put it online
 
-Prerequisites: **Node.js >= 20**, **`yt-dlp`**, and **`ffmpeg`** available on `PATH`.
-
-```bash
-cd bot
-
-# 1. Install dependencies
-npm install
-npm --prefix web install
-npm --prefix worker install
-
-# 2. Configure environment (optional for Web-only mode)
-cp env.example .env
-
-# 3. Start the Node.js API server (http://127.0.0.1:8080)
-npm run dev
-
-# 4. In another terminal, start the Web UI (http://127.0.0.1:5173)
-npm run dev:web
-```
-
-### Run Tests & Checks
-
-```bash
-cd bot
-npm test
-npm run typecheck:worker
-npm run build:web
-```
-
----
-
-## Deployment
-
-See the full step-by-step deployment guide in [`bot/README.md`](./bot/README.md) covering:
-- **Railway** backend (`Dockerfile` with Node 22 + `yt-dlp[default,curl-cffi]` + `FFmpeg` + `bgutil-ytdlp-pot-provider`)
-- **Cloudflare Workers** (`wrangler.free.jsonc` edge proxy + `EdgeGuard` rate limiter)
-- **Cloudflare Pages** (`web/dist` static SPA deployment)
+Follow the short [deployment guide](./bot/README.md#put-it-online): the downloader runs on **Railway**, and the website and API run on **Cloudflare** (free plan works).
 
 ---
 

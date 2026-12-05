@@ -27,6 +27,7 @@
   "description": "Media Licker by zidhuxd — open-source Web + Telegram 4K video and MP3 audio downloader powered by yt-dlp, FFmpeg, Cloudflare Pages/Workers, and Railway.",
   "main": "src/index.js",
   "scripts": {
+    "setup": "npm install && npm --prefix web install",
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "dev:web": "npm --prefix web run dev",

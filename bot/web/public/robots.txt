@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://media-licker.pages.dev/sitemap.xml
+Sitemap: https://licker.zidhuxd.com/sitemap.xml

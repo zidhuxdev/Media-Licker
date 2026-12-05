@@ -1,213 +1,149 @@
-# Media Licker
+# Media Licker setup guide
 
-Dual-interface (**Web UI + Telegram Bot**) media downloader powered by **yt-dlp**, **ffmpeg**, and **Cloudflare** (**Pages + Workers + Containers + Durable Objects + R2**).
+Paste a link, pick a quality, save it. This folder has everything: the website (`web/`), the Cloudflare API (`worker/`) and the downloader with the optional Telegram bot (`src/`).
 
-Paste almost any link → inspect formats & estimated sizes → pick quality → download fast.
-
----
-
-## Architecture (Inspired by MeTube, Built for Cloudflare)
-
-| Layer | Technology | Role |
-|---|---|---|
-| **Web Frontend** | React 19 + TypeScript + Vite (`web/`) | Mobile-first dark studio UI hosted on **Cloudflare Pages** with live SSE progress, speed, ETA, and one-click download |
-| **Edge API & Bot Gateway** | Cloudflare Workers + Durable Objects (`worker/`) | Sliding-window rate limiting (`EdgeGuard` SQLite DO), edge SSRF validation, Telegram webhook verification (`timingSafeEqual`), R2 streaming |
-| **Downloader Runtime** | Node.js 22 + `yt-dlp` + `ffmpeg` (`src/`, `Dockerfile`) | Hosted on **Cloudflare Containers** (`MediaContainer` DO). Runs MeTube-inspired `format-catalog`, `dl-formats`, `url-guard`, `job-manager`, and size-fitting `ffmpeg` pipeline |
-| **Large File Storage** | Cloudflare R2 (`MEDIA_BUCKET`) | Streams finished files from Container to R2 without buffering in Worker memory; serves HTTP `Range` downloads and >50 MB Telegram links |
+- [Run it on your computer](#run-it-on-your-computer)
+- [Put it online](#put-it-online)
+- [Telegram bot (optional)](#telegram-bot-optional)
 
 ---
 
-## Project Structure
+## Run it on your computer
 
-```text
-bot/
-├── Dockerfile                # Node 22 + Python3 + ffmpeg + yt-dlp + bgutil-ytdlp-pot-provider
-├── wrangler.jsonc            # Worker + Container DO + EdgeGuard DO + R2 configuration
-├── package.json              # Root scripts (start, dev, test, build:web, deploy:worker, deploy:web)
-├── env.example               # Sanitized environment variable template
-├── src/
-│   ├── index.js              # HTTP API + optional Telegram bot bootstrap + cookies setup
-│   ├── config.js             # Validated config loader
-│   ├── format-catalog.js     # Single source of truth for types, codecs, formats, qualities
-│   ├── dl-formats.js         # Maps catalog selections to yt-dlp selectors & postprocessors
-│   ├── url-guard.js          # Multi-layer SSRF guard (IPv4/IPv6/NAT64/mapped + DNS fail-closed)
-│   ├── rate-limit.js         # Bounded sliding-window rate limiter
-│   ├── ytdlp.js              # Process-group spawn + structured stdout/stderr progress parser
-│   ├── ffmpeg.js             # Abortable remux, H.264/yuv420p compat, duration-aware 49 MB fit
-│   ├── downloader.js         # Probe + download orchestration + filename sanitization
-│   ├── job-manager.js        # MeTube-inspired queue, concurrency control, SSE emitter, TTL GC
-│   ├── r2-bridge.js          # Streams finished files to Worker R2 upload endpoint
-│   ├── api-routes.js         # Shared REST + SSE + Range file streaming router
-│   ├── server.js             # HTTP server + static SPA fallback for local/Docker standalone
-│   ├── bot.js                # Telegram bot wired directly onto JobManager + FormatCatalog + R2
-│   ├── emoji.js              # Telegram custom emoji markup helpers
-│   ├── gramjs-uploader.js    # Optional MTProto 2 GB Telegram uploader
-│   └── logger.js             # Structured JSON logging
-├── worker/
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── src/
-│       ├── index.ts          # Worker edge gateway (CORS, rate limit, SSRF, R2, /api/telegram)
-│       ├── container-do.ts   # Container-enabled Durable Object (ctx.container lifecycle)
-│       ├── edge-guard-do.ts  # SQLite-backed Durable Object rate limiter
-│       ├── url-guard.ts      # Edge SSRF validation
-│       └── secrets.d.ts      # Runtime secret declarations
-├── web/
-│   ├── package.json
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── src/
-│       ├── App.tsx           # Media Licker Web UI
-│       ├── api.ts            # Typed API + SSE client
-│       ├── types.ts          # Shared frontend interfaces
-│       └── styles.css        # Studio UI styles
-└── test/                     # Automated unit & integration tests
-```
+**1. Install the tools** (one time only):
 
----
+| Your system | Command |
+|---|---|
+| macOS ([Homebrew](https://brew.sh)) | `brew install node yt-dlp ffmpeg` |
+| Windows | `winget install OpenJS.NodeJS.LTS yt-dlp.yt-dlp Gyan.FFmpeg` |
+| Linux | Install [Node.js 20+](https://nodejs.org), then `sudo apt install ffmpeg` and `pipx install yt-dlp` |
 
-## Local Development
-
-Requires **Node.js >= 20**, **`yt-dlp`**, and **`ffmpeg`** on `PATH`.
+**2. Install the project** (inside this `bot` folder):
 
 ```bash
-# 1. Install dependencies
-npm install
-npm --prefix web install
+npm run setup
+```
+
+**3. Start it** in two terminal windows:
+
+```bash
+npm run dev        # window 1: the downloader (port 8080)
+```
+
+```bash
+npm run dev:web    # window 2: the website (port 5173)
+```
+
+Open **http://localhost:5173**. Done.
+
+---
+
+## Put it online
+
+You need free accounts on **[Cloudflare](https://dash.cloudflare.com/sign-up)** and **[Railway](https://railway.com)**. Railway runs the downloader, Cloudflare runs the website and the API in front of it.
+
+### 1. Log in and make a secret
+
+```bash
 npm --prefix worker install
-
-# 2. Configure optional Telegram bot / cookies
-cp env.example .env
-
-# 3. Start backend API + Telegram bot (port 8080)
-npm run dev
-
-# 4. In another terminal, start the Media Licker Web UI (port 5173, proxies /api -> 8080)
-npm run dev:web
+npx wrangler login
+openssl rand -hex 32
 ```
 
-### Run Automated Tests & Checks
+Copy the long random text from the last command. This is your **secret**; you'll paste it in two places.
 
-```bash
-npm test
-npm run build:web
-npm run typecheck:worker
-```
+### 2. Put the downloader on Railway
 
----
+1. In Railway, click **New Project → Deploy from GitHub repo**, pick your copy of this repo and set the root directory to `bot`. Railway finds the `Dockerfile` by itself.
+2. In the service's **Variables** tab, add:
 
-## Full Cloudflare Deployment Guide
+   | Name | Value |
+   |---|---|
+   | `INTERNAL_API_SECRET` | your secret |
+   | `REQUIRE_INTERNAL_SECRET` | `true` |
 
-### Prerequisites
+3. In **Settings → Networking**, click **Generate Domain**. Copy the address, for example `https://media-licker-server.up.railway.app`.
 
-1. A Cloudflare account with **Workers Paid** plan (required for **Cloudflare Containers** & Durable Objects).
-2. **Docker** running locally (`docker info` succeeds) so `wrangler deploy` can build and push the container image.
-3. Authenticated Wrangler CLI (`npx wrangler login`).
-
-### Step 1: Create the R2 Bucket & Auto-Expiry Rule
+### 3. Put the API on Cloudflare
 
 ```bash
 npx wrangler r2 bucket create media-licker-files
-
-# Optional: auto-delete temporary downloaded files after 1 day
-npx wrangler r2 bucket lifecycle add media-licker-files expire-24h "jobs/" --expire-days 1
+npx wrangler secret put BACKEND_ORIGIN --config wrangler.free.jsonc        # paste your Railway address
+npx wrangler secret put INTERNAL_API_SECRET --config wrangler.free.jsonc   # paste your secret
+npm run deploy:worker:free
 ```
 
-### Step 2: Configure Worker Secrets
-
-Generate two strong random secrets (for internal Container→R2 streaming and Telegram webhook verification):
+The last command prints your API address, for example `https://media-licker-api.<you>.workers.dev`. Check it works:
 
 ```bash
-openssl rand -hex 32   # use as INTERNAL_API_SECRET
-openssl rand -hex 32   # use as TELEGRAM_WEBHOOK_SECRET
+curl https://media-licker-api.<you>.workers.dev/api/health
 ```
 
-Set secrets on the Worker:
+### 4. Put the website on Cloudflare
 
 ```bash
-npx wrangler secret put INTERNAL_API_SECRET
-npx wrangler secret put BOT_TOKEN
-npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-
-# Public URL of your Worker (e.g. https://media-licker-api.<your-subdomain>.workers.dev)
-npx wrangler secret put PUBLIC_BASE_URL
-npx wrangler secret put R2_UPLOAD_ENDPOINT   # https://media-licker-api.<your-subdomain>.workers.dev/api/internal/r2-upload
-npx wrangler secret put WEBHOOK_URL          # https://media-licker-api.<your-subdomain>.workers.dev
-
-# Optional: restrict Telegram bot to specific user IDs (comma-separated)
-npx wrangler secret put ALLOWED_USER_IDS
-
-# Optional: base64-encoded Netscape cookies.txt for Instagram / age-gated YouTube
-# base64 -i cookies.txt | tr -d '\n'
-npx wrangler secret put COOKIES_B64
+VITE_API_BASE=https://media-licker-api.<you>.workers.dev npm run deploy:web
 ```
 
-### Step 3: Deploy the Worker
+Your site is live at `https://media-licker.pages.dev` (the name may differ if it's taken). 🎉
 
-Choose the mode matching your Cloudflare plan:
+<details>
+<summary><b>Extras</b>: custom domain, locking down the API, cookies, auto-cleanup</summary>
 
-- **Option A — Workers Paid + Cloudflare Containers** (requires Docker running locally):
-  ```bash
-  npm run deploy:worker
-  ```
-- **Option B — Railway (Server) + Cloudflare Workers Free + Pages + R2** (recommended if on Workers Free / no local Docker):
-  1. Deploy this `bot/` directory to **Railway** (picks up `Dockerfile` + `railway.toml` automatically, or run `railway login && railway init && railway up`).
-  2. Set Railway variables:
-     - `BOT_TOKEN=<your-bot-token>`
-     - `TELEGRAM_WEBHOOK_SECRET=<random-32-byte-hex>`
-     - `INTERNAL_API_SECRET=<random-32-byte-hex>`
-     - `REQUIRE_INTERNAL_SECRET=true`
-     - `PUBLIC_BASE_URL=https://media-licker-api.<your-subdomain>.workers.dev`
-     - `R2_UPLOAD_ENDPOINT=https://media-licker-api.<your-subdomain>.workers.dev/api/internal/r2-upload`
-     - `WEBHOOK_URL=https://media-licker-api.<your-subdomain>.workers.dev`
-  3. Generate a public domain in Railway (e.g. `https://media-licker-server.up.railway.app`), then wire the Cloudflare Worker to it:
-     ```bash
-     npx wrangler secret put BACKEND_ORIGIN --config wrangler.free.jsonc          # https://media-licker-server.up.railway.app
-     npx wrangler secret put INTERNAL_API_SECRET --config wrangler.free.jsonc     # same secret as Railway
-     npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --config wrangler.free.jsonc # same secret as Railway
-     npm run deploy:worker:free
-     ```
+- **Custom domain:** in the Cloudflare dashboard open **Workers & Pages → media-licker → Custom domains**.
+- **Only let your site use the API:** `npx wrangler secret put CORS_ORIGINS --config wrangler.free.jsonc` and enter your site address.
+- **Instagram or age-restricted YouTube:** export a `cookies.txt`, run `base64 -i cookies.txt | tr -d '\n'`, and save the result as the `COOKIES_B64` variable on Railway.
+- **Delete temporary files after a day:** `npx wrangler r2 bucket lifecycle add media-licker-files expire-24h "jobs/" --expire-days 1`
+- **Workers Paid plan:** you can skip Railway and run the downloader in Cloudflare Containers with `npm run deploy:worker` (needs Docker running). Set the secrets with `npx wrangler secret put` and no `--config` flag.
 
-Verify the edge & container health check:
+All settings are listed with comments in [`env.example`](./env.example).
 
-```bash
-curl https://media-licker-api.<your-subdomain>.workers.dev/api/health
-```
-
-### Step 4: Deploy the Media Licker Frontend to Cloudflare Pages
-
-Build the React app pointed at your deployed Worker API and deploy to Pages:
-
-```bash
-VITE_API_BASE=https://media-licker-api.<your-subdomain>.workers.dev npm run build:web
-npx wrangler pages deploy web/dist --project-name media-licker
-```
-
-Lock down CORS on the Worker to your Pages domain (optional, recommended):
-
-```bash
-npx wrangler secret put CORS_ORIGINS   # e.g. https://media-licker.pages.dev
-```
-
-### Step 5: Verify Telegram Webhook
-
-When the container boots with `BOT_TOKEN`, `WEBHOOK_URL`, and `TELEGRAM_WEBHOOK_SECRET`, it automatically calls `setWebhook` on `https://<WEBHOOK_URL>/telegram` with `secret_token`. You can also verify or set it manually:
-
-```bash
-curl "https://api.telegram.org/bot<BOT_TOKEN>/getWebhookInfo"
-```
+</details>
 
 ---
 
-## Telegram Bot Commands
+## Telegram bot (optional)
 
-| Command | Action |
+1. Make a bot with [@BotFather](https://t.me/BotFather) and copy its token.
+2. Make a second secret with `openssl rand -hex 32`.
+3. Add these variables on Railway (use your API address from step 3):
+
+   | Name | Value |
+   |---|---|
+   | `BOT_TOKEN` | the token from BotFather |
+   | `TELEGRAM_WEBHOOK_SECRET` | the second secret |
+   | `WEBHOOK_URL` | `https://media-licker-api.<you>.workers.dev` |
+   | `PUBLIC_BASE_URL` | `https://media-licker-api.<you>.workers.dev` |
+   | `R2_UPLOAD_ENDPOINT` | `https://media-licker-api.<you>.workers.dev/api/internal/r2-upload` |
+
+4. Give the API the same webhook secret, then redeploy it:
+
+   ```bash
+   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --config wrangler.free.jsonc
+   npm run deploy:worker:free
+   ```
+
+The bot connects itself when Railway restarts. Running locally instead? Put `BOT_TOKEN` in a `.env` file (copy `env.example`) and run `npm run dev`.
+
+| Command | What it does |
 |---|---|
-| `/start` | Welcome card & persistent reply keyboard |
-| `/help` | Quick usage guide |
-| `/audio <url>` | Instant MP3 extraction with embedded cover & tags |
-| `/queue` | Show active & queued downloads |
-| `/cancel` | Abort active downloads and clear queue |
-| `/id` | Print your Telegram numeric user ID |
+| `/start` | Welcome message and keyboard |
+| `/help` | How to use it |
+| `/audio <url>` | Get the audio as an MP3 |
+| `/queue` | Show running and waiting downloads |
+| `/cancel` | Stop downloads and clear the queue |
+| `/id` | Show your Telegram user ID |
 
-Files `<= 49 MB` are sent directly in Telegram chat. Files larger than `49 MB` (when `PUBLIC_BASE_URL` + R2 are configured) are stored in Cloudflare R2 and delivered with an instant download button (or sent inline up to 2 GB if `TELEGRAM_API_ROOT` / MTProto is configured).
+Files up to 49 MB arrive in the chat. Bigger files come as a download button.
+
+---
+
+## For contributors
+
+```bash
+npm test                 # unit and integration tests
+npm run build:web        # build the website
+npm run typecheck:worker # type-check the Cloudflare API
+```
+
+Read [`CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a pull request.
