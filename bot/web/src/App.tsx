@@ -16,6 +16,7 @@ import {
   type TransferProgress,
 } from "./chunk-downloader";
 import type { MediaJob, ProbeInfo, ProbedQualityOption } from "./types";
+import { SEO_PAGES, SHARED_FAQS, findSeoPage, type SeoPage } from "./seo-pages";
 
 /* One form for every link: the download page then lists every quality the
    source offers (video, audio and thumbnail), so no category picker is needed. */
@@ -48,32 +49,6 @@ const PLATFORMS = [
   "Dailymotion",
 ];
 
-const FAQS = [
-  {
-    q: "Is Media Licker free?",
-    a: "Yes. There is no account or sign-up, and the whole project is open source under the MIT license.",
-  },
-  {
-    q: "What is the highest quality I can get?",
-    a: "Up to 4K (2160p) when the source has it. You only ever see the qualities a video actually offers.",
-  },
-  {
-    q: "Why does it sometimes take a while?",
-    a: "Before listing qualities, the server reads every stream and measures exact file sizes. Long or 4K videos, and some sites, simply take longer.",
-  },
-  {
-    q: "Do you keep my files?",
-    a: "No. Files are prepared temporarily for your download and deleted right after it finishes.",
-  },
-  {
-    q: "Which sites are supported?",
-    a: "Anything yt-dlp supports, which is more than 1,000 sites. Private, members-only or age-restricted posts may not be available.",
-  },
-  {
-    q: "Can I host my own copy?",
-    a: "Yes. The repository has a step-by-step guide for Cloudflare Pages, Workers and Railway, plus an optional Telegram bot.",
-  },
-];
 
 function isValidHttpUrl(value: string): boolean {
   try {
@@ -144,43 +119,146 @@ function BrandMark({ size = 22 }: { size?: number }) {
   );
 }
 
+/** 01 Quality-first inspection: a lens over a film strip finds every quality up to 4K. */
 function StampArtCoast() {
+  const ink = "#18211b";
   return (
     <svg viewBox="0 0 320 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="320" height="164" fill="#d9e5df" />
-      <path d="M0 78 Q80 62 160 76 T320 72 L320 164 L0 164 Z" fill="#8fb8b2" />
-      <path d="M0 106 Q72 88 152 104 T320 98 L320 164 L0 164 Z" fill="#4f8389" />
-      <path d="M18 118 Q64 70 112 114 T218 116 L248 164 L0 164 Z" fill="#6b9459" stroke="#18211b" strokeWidth="1.5" />
-      <path d="M210 122 Q262 78 320 116 L320 164 L196 164 Z" fill="#527846" stroke="#18211b" strokeWidth="1.5" />
-      <path d="M0 24 C74 34 150 28 242 8" stroke="#4f3728" strokeWidth="6" fill="none" strokeLinecap="round" />
-      <path d="M68 28 C108 42 152 36 202 22" stroke="#3c6236" strokeWidth="4" fill="none" strokeLinecap="round" />
-      <path d="M0 138 Q80 128 160 140 T320 134" stroke="#f5f3ec" strokeWidth="2" fill="none" opacity="0.7" />
+      {/* film strip */}
+      <rect x="-4" y="38" width="328" height="66" fill="#26302a" stroke={ink} strokeWidth="1.5" />
+      {Array.from({ length: 14 }, (_, i) => (
+        <g key={i}>
+          <rect x={6 + i * 23} y="42" width="11" height="7" rx="1.5" fill="#d9e5df" />
+          <rect x={6 + i * 23} y="93" width="11" height="7" rx="1.5" fill="#d9e5df" />
+        </g>
+      ))}
+      {/* frames */}
+      {[8, 72, 136].map((x, i) => (
+        <g key={x}>
+          <rect x={x} y="53" width="58" height="36" fill={["#8fb8b2", "#a8c4a0", "#8fb8b2"][i]} />
+          <path d={`M${x} 89 L${x + 18} 70 L${x + 30} 80 L${x + 42} 66 L${x + 58} 89 Z`} fill={["#4f8389", "#6b9459", "#527846"][i]} />
+          <circle cx={x + 46} cy="61" r="4" fill="#f5f3ec" opacity="0.85" />
+        </g>
+      ))}
+      {/* quality ladder */}
+      {[
+        ["480p", 10],
+        ["720p", 15],
+        ["1080p", 20],
+        ["4K", 26],
+      ].map(([label, h], i) => (
+        <g key={label}>
+          <rect x={26 + i * 40} y={156 - Number(h)} width="30" height={h} rx="3" fill={i === 3 ? "#4a63f0" : "#4f8389"} stroke={ink} strokeWidth="1.3" />
+          <text x={41 + i * 40} y={152 - Number(h)} textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="8" fontWeight="600" fill={ink}>
+            {label}
+          </text>
+        </g>
+      ))}
+      {/* lens */}
+      <line x1="262" y1="104" x2="294" y2="140" stroke="#4f3728" strokeWidth="11" strokeLinecap="round" />
+      <line x1="262" y1="104" x2="294" y2="140" stroke={ink} strokeWidth="1.5" strokeLinecap="round" opacity="0.5" />
+      <circle cx="236" cy="76" r="40" fill="#f5f3ec" fillOpacity="0.9" stroke={ink} strokeWidth="3" />
+      <circle cx="236" cy="76" r="34" fill="none" stroke="#8fb8b2" strokeWidth="2" />
+      <text x="236" y="84" textAnchor="middle" fontFamily="Pixelify Sans, monospace" fontSize="26" fontWeight="700" fill="#2438c8">
+        4K
+      </text>
+      <text x="236" y="98" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="7.5" fill={ink}>
+        2160p · 412 MB
+      </text>
+      <path d="M212 54 Q220 46 232 44" stroke="#ffffff" strokeWidth="3" fill="none" strokeLinecap="round" opacity="0.9" />
     </svg>
   );
 }
 
+/** 02 Single-pass extraction: video and audio streams merge into one MP4. */
 function StampArtSky() {
+  const ink = "#1b2638";
+  const pipe = (d: string) => (
+    <>
+      <path d={d} stroke={ink} strokeWidth="11" fill="none" strokeLinecap="round" />
+      <path d={d} stroke="#ede8d8" strokeWidth="8" fill="none" strokeLinecap="round" />
+      <path d={d} stroke="#4a63f0" strokeWidth="2" fill="none" strokeLinecap="round" strokeDasharray="3 7" />
+    </>
+  );
   return (
     <svg viewBox="0 0 320 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="320" height="164" fill="#3a6ea5" />
-      <path d="M0 0 H126 C112 24 88 30 62 34 C94 46 112 66 84 82 C46 98 20 74 0 88 Z" fill="#ede8d8" stroke="#1b2638" strokeWidth="1.5" />
-      <path d="M320 0 H188 C206 26 248 28 268 48 C236 62 222 86 260 98 C288 106 306 116 320 126 Z" fill="#ede8d8" stroke="#1b2638" strokeWidth="1.5" />
-      <path d="M0 118 C60 98 110 134 176 114 C228 98 268 128 320 110 L320 164 L0 164 Z" fill="#e5dec9" stroke="#1b2638" strokeWidth="1.5" />
-      <path d="M40 54 C110 64 180 46 252 60" stroke="#1b2638" strokeWidth="1.2" fill="none" strokeDasharray="6 4" opacity="0.45" />
+      <path d="M0 132 C60 116 110 146 176 130 C228 118 268 140 320 126 L320 164 L0 164 Z" fill="#2f5d8f" />
+      {/* streams into the merge point */}
+      {pipe("M108 46 C150 46 156 82 196 82")}
+      {pipe("M108 116 C150 116 156 82 196 82")}
+      {pipe("M196 82 L226 82")}
+      {/* video card */}
+      <rect x="18" y="22" width="90" height="50" rx="5" fill="#ede8d8" stroke={ink} strokeWidth="1.5" />
+      <rect x="25" y="29" width="76" height="36" rx="2" fill="#8fb1d6" />
+      <path d="M25 65 L50 46 L66 56 L82 42 L101 65 Z" fill="#5d86b8" />
+      <circle cx="63" cy="47" r="10" fill="#ede8d8" stroke={ink} strokeWidth="1.3" />
+      <path d="M60 42 L68 47 L60 52 Z" fill={ink} />
+      {/* audio card */}
+      <rect x="18" y="96" width="90" height="40" rx="5" fill="#ede8d8" stroke={ink} strokeWidth="1.5" />
+      {[6, 14, 22, 12, 26, 18, 9, 20, 13, 24, 8, 16].map((h, i) => (
+        <rect key={i} x={26 + i * 6.4} y={116 - h / 2} width="3.4" height={h} rx="1.7" fill={i % 3 === 1 ? "#4a63f0" : "#5d86b8"} />
+      ))}
+      {/* merged MP4 file */}
+      <path d="M226 26 H278 L300 48 V138 H226 Z" fill="#ede8d8" stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M278 26 V48 H300" fill="#d6cfb9" stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+      <rect x="226" y="92" width="74" height="24" fill="#2438c8" stroke={ink} strokeWidth="1.5" />
+      <text x="263" y="109" textAnchor="middle" fontFamily="Pixelify Sans, monospace" fontSize="15" fontWeight="700" fill="#ffffff">
+        MP4
+      </text>
+      <path d="M244 58 L256 68 L244 78 Z" fill={ink} opacity="0.75" />
+      <path d="M262 62 Q270 68 262 74 M268 58 Q280 68 268 78" stroke={ink} strokeWidth="2" fill="none" strokeLinecap="round" opacity="0.75" />
+      <text x="263" y="130" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="7.5" fill={ink}>
+        H.264 + AAC
+      </text>
     </svg>
   );
 }
 
+/** 03 Resumable direct save: parallel chunks fill in (one resumes) and land on the device. */
 function StampArtTerraces() {
+  const ink = "#1c2419";
+  const lanes = [
+    { y: 26, fill: 0.92 },
+    { y: 56, fill: 0.7, retry: true },
+    { y: 86, fill: 1 },
+    { y: 116, fill: 0.84 },
+  ];
+  const start = 18;
+  const width = 168;
   return (
     <svg viewBox="0 0 320 164" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="320" height="164" fill="#c7d3b4" />
-      <path d="M0 44 Q96 14 192 42 T320 34 L320 164 L0 164 Z" fill="#9fb27d" stroke="#1c2419" strokeWidth="1.4" />
-      <path d="M0 78 Q84 52 178 78 T320 68 L320 164 L0 164 Z" fill="#82995d" stroke="#1c2419" strokeWidth="1.4" />
-      <path d="M0 110 Q104 86 200 112 T320 100 L320 164 L0 164 Z" fill="#b7b46a" stroke="#1c2419" strokeWidth="1.4" />
-      <path d="M0 138 Q92 120 184 142 T320 132 L320 164 L0 164 Z" fill="#637b45" stroke="#1c2419" strokeWidth="1.4" />
-      <rect x="218" y="106" width="38" height="24" fill="#6d4c37" stroke="#1c2419" strokeWidth="1.5" />
-      <polygon points="212,108 237,92 262,108" fill="#3a2b22" stroke="#1c2419" strokeWidth="1.5" />
+      <path d="M0 150 Q92 134 184 152 T320 142 L320 164 L0 164 Z" fill="#9fb27d" stroke={ink} strokeWidth="1.2" />
+      {lanes.map((lane, i) => (
+        <g key={lane.y}>
+          <rect x={start} y={lane.y} width={width} height="20" rx="10" fill="#e3e8d6" stroke={ink} strokeWidth="1.4" />
+          <rect x={start + 3} y={lane.y + 3} width={(width - 6) * lane.fill} height="14" rx="7" fill={["#637b45", "#b7b46a", "#82995d", "#637b45"][i]} />
+          {Array.from({ length: Math.floor(lane.fill * 9) }, (_, k) => (
+            <line key={k} x1={start + 20 + k * 18} y1={lane.y + 4} x2={start + 20 + k * 18} y2={lane.y + 16} stroke={ink} strokeWidth="1" opacity="0.25" />
+          ))}
+          {lane.retry && (
+            <g transform={`translate(${start + 3 + (width - 6) * lane.fill + 12} ${lane.y + 10})`}>
+              <circle r="9" fill="#f5f3ec" stroke={ink} strokeWidth="1.4" />
+              <path d="M4.5 -2.5 A5 5 0 1 0 5 2" stroke="#2438c8" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+              <path d="M2 -5.5 L5.5 -2.2 L1.4 -0.6" stroke="#2438c8" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </g>
+          )}
+          <path d={`M${start + width + 4} ${lane.y + 10} C 210 ${lane.y + 10}, 212 82, 226 82`} stroke={ink} strokeWidth="1.3" fill="none" strokeDasharray="3 4" opacity="0.55" />
+        </g>
+      ))}
+      {/* phone */}
+      <rect x="226" y="18" width="70" height="128" rx="12" fill="#3a2b22" stroke={ink} strokeWidth="1.6" />
+      <rect x="233" y="28" width="56" height="106" rx="6" fill="#f5f3ec" />
+      <rect x="252" y="22" width="18" height="3" rx="1.5" fill="#6d4c37" />
+      <circle cx="261" cy="70" r="19" fill="#2438c8" stroke={ink} strokeWidth="1.5" />
+      <path d="M261 59 V78 M253 71 L261 79 L269 71" stroke="#ffffff" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="240" y="100" width="42" height="6" rx="3" fill="#d6dcc6" />
+      <rect x="240" y="100" width="42" height="6" rx="3" fill="#637b45" />
+      <text x="261" y="122" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="8" fontWeight="600" fill={ink}>
+        saved ✓
+      </text>
     </svg>
   );
 }
@@ -203,7 +281,10 @@ interface DownloadRouteParams {
 
 const LICK_PATH = /^\/lick\/([A-Za-z0-9_-]{10})\/?$/;
 
+const IS_BROWSER = typeof window !== "undefined";
+
 function parseRouteFromLocation(): DownloadRouteParams | null {
+  if (!IS_BROWSER) return null;
   const m = window.location.pathname.match(LICK_PATH);
   if (!m) return null;
   const state = window.history.state as { lickUrl?: unknown } | null;
@@ -211,8 +292,14 @@ function parseRouteFromLocation(): DownloadRouteParams | null {
   return { lickId: m[1], url };
 }
 
+/** True for URLs this app can show; anything else gets the "not found" page. */
+function isKnownPath(path: string): boolean {
+  return Boolean(findSeoPage(path)) || LICK_PATH.test(path) || path === "/download";
+}
+
 /** Old /download?url=... links: the media URL to move onto a /lick/{id} link. */
 function legacyDownloadUrl(): string | null {
+  if (!IS_BROWSER) return null;
   if (window.location.pathname !== "/download") return null;
   const url = new URLSearchParams(window.location.search).get("url") || "";
   return isValidHttpUrl(url) ? url : null;
@@ -690,9 +777,16 @@ function DownloadPage({
 }
 
 /* ── Root Application ───────────────────────────────────────────────────── */
-export function App() {
+export function App({ ssrPath = "/" }: { ssrPath?: string } = {}) {
   const [routeParams, setRouteParams] = useState<DownloadRouteParams | null>(() =>
     parseRouteFromLocation(),
+  );
+  // Which search landing page this is ("/", "/youtube-to-mp3", …)
+  const [seoPage, setSeoPage] = useState<SeoPage>(
+    () => findSeoPage(IS_BROWSER ? window.location.pathname : ssrPath) || SEO_PAGES[0],
+  );
+  const [notFound, setNotFound] = useState(() =>
+    IS_BROWSER ? !isKnownPath(window.location.pathname) : ssrPath === "/404",
   );
   const [urlInput, setUrlInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
@@ -700,7 +794,11 @@ export function App() {
   const autoLaunchTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const onPop = () => setRouteParams(parseRouteFromLocation());
+    const onPop = () => {
+      setRouteParams(parseRouteFromLocation());
+      setSeoPage(findSeoPage(window.location.pathname) || SEO_PAGES[0]);
+      setNotFound(!isKnownPath(window.location.pathname));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -758,7 +856,15 @@ export function App() {
     setInputError(null);
     window.history.pushState({}, "", "/");
     setRouteParams(null);
+    setSeoPage(SEO_PAGES[0]);
+    setNotFound(false);
   }, []);
+
+  // keep the tab title right when moving between pages without a reload
+  useEffect(() => {
+    if (notFound) document.title = "Page not found | Media Licker";
+    else if (!routeParams) document.title = seoPage.title;
+  }, [seoPage, routeParams, notFound]);
 
   const launchUrl = useCallback(
     (rawUrl: string) => {
@@ -837,14 +943,40 @@ export function App() {
       <main className="main-container">
         {routeParams ? (
           <DownloadPage params={routeParams} onBack={navigateHome} />
+        ) : notFound ? (
+          <section className="hero-sheet not-found">
+            <p className="stamps-meta mono">404</p>
+            <h1 className="hero-title">Page not found</h1>
+            <p className="hero-subline">
+              This page does not exist. If you followed a download link, it may have expired: paste the
+              video link again to get a new one.
+            </p>
+            <a
+              className="download-cta not-found-cta"
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateHome();
+              }}
+            >
+              Go to the downloader
+            </a>
+            <ul className="sites not-found-links">
+              {SEO_PAGES.filter((p) => p.path !== "/").map((p) => (
+                <li key={p.path}>
+                  <a className="site-chip site-link" href={p.path}>
+                    {p.linkLabel}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : (
           <>
             <section className="hero-sheet">
-              <h1 className="hero-title">Extract Video &amp; Audio</h1>
+              <h1 className="hero-title">{seoPage.h1}</h1>
 
-              <p className="hero-subline">
-                Paste a link to inspect supported streams up to 4K with exact file sizes before downloading
-              </p>
+              <p className="hero-subline">{seoPage.subline}</p>
 
               <form onSubmit={handleSubmit}>
                 <div className="search-box">
@@ -948,6 +1080,17 @@ export function App() {
               </div>
             </section>
 
+            <section id="about" className="sec about-sec" aria-labelledby="about-heading">
+              <h2 className="stamps-heading" id="about-heading">
+                {seoPage.path === "/" ? "A free video downloader with no ads" : `${seoPage.h1}: free, no ads`}
+              </h2>
+              {seoPage.intro.map((para) => (
+                <p className="about-copy" key={para.slice(0, 40)}>
+                  {para}
+                </p>
+              ))}
+            </section>
+
             <section id="steps" className="sec" aria-labelledby="steps-heading">
               <div className="stamps-header">
                 <h2 className="stamps-heading" id="steps-heading">
@@ -1011,7 +1154,7 @@ export function App() {
                 </h2>
               </div>
               <div className="faq">
-                {FAQS.map((f) => (
+                {[...seoPage.faqs, ...SHARED_FAQS].map((f) => (
                   <details className="faq-item" key={f.q}>
                     <summary className="faq-q">
                       <span>{f.q}</span>
@@ -1021,6 +1164,24 @@ export function App() {
                   </details>
                 ))}
               </div>
+            </section>
+
+            <section id="downloaders" className="sec" aria-labelledby="downloaders-heading">
+              <div className="stamps-header">
+                <h2 className="stamps-heading" id="downloaders-heading">
+                  Popular downloaders
+                </h2>
+                <span className="stamps-meta mono">All free, no ads</span>
+              </div>
+              <ul className="sites">
+                {SEO_PAGES.filter((p) => p.path !== seoPage.path).map((p) => (
+                  <li key={p.path}>
+                    <a className="site-chip site-link" href={p.path}>
+                      {p.linkLabel}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </section>
 
             <section className="sec oss-band" aria-labelledby="oss-heading">
@@ -1074,7 +1235,7 @@ export function App() {
               <span className="logo-word">Media <span className="logo-accent">Licker</span></span>
             </a>
             <p className="site-footer-tag">
-              Paste a link, pick a quality, save it. Free and open source.
+              Paste a link, pick a quality, save it. Free, no ads, open source.
             </p>
             <a
               className="footer-btn"
@@ -1109,6 +1270,9 @@ export function App() {
                 <li>
                   <a href="https://github.com/zidhuxdev/Media-Licker/issues" target="_blank" rel="noreferrer">Report an issue</a>
                 </li>
+                <li>
+                  <a href="https://zidhuxd.com/contact" target="_blank" rel="noreferrer">Contact</a>
+                </li>
               </ul>
             </div>
           </nav>
@@ -1116,9 +1280,19 @@ export function App() {
 
         <div className="site-footer-bottom">
           <span>© {new Date().getFullYear()} Media Licker · MIT License</span>
-          <a href="https://github.com/zidhuxdev" target="_blank" rel="noreferrer">
-            Open source by zidhuxd
-          </a>
+          <div className="site-footer-credit">
+            <span>
+              Built by{" "}
+              <a href="https://github.com/zidhuxdev" target="_blank" rel="noreferrer author">
+                Sidharth S (@zidhuxd)
+              </a>
+            </span>
+            <span className="site-footer-meta">
+              <a href="https://zidhuxd.com/contact" target="_blank" rel="noreferrer">
+                Contact
+              </a>
+            </span>
+          </div>
         </div>
       </footer>
     </div>

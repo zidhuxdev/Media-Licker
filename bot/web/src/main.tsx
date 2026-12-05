@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { App } from "./App";
+import { findSeoPage } from "./seo-pages";
 import "./styles.css";
 
 // Lock zoom on phones. iOS Safari ignores user-scalable=no, so also cancel
@@ -17,8 +18,18 @@ document.addEventListener(
   { passive: false },
 );
 
-createRoot(document.getElementById("root")!).render(
+const container = document.getElementById("root")!;
+const app = (
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );
+
+// Landing pages arrive pre-rendered (scripts/prerender.mjs): take over that HTML.
+// Any other URL (/lick/{id}…) gets the home HTML as a fallback, so render fresh.
+if (container.firstElementChild && findSeoPage(window.location.pathname)) {
+  hydrateRoot(container, app);
+} else {
+  container.textContent = "";
+  createRoot(container).render(app);
+}

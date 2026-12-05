@@ -1,7 +1,7 @@
 {
   "name": "Media Licker",
   "short_name": "Media Licker",
-  "description": "Extract video and audio up to 4K. Free and open source.",
+  "description": "Free video and MP3 downloader with no ads and no sign-up. Up to 4K, open source.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#111110",

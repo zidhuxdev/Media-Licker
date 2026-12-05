@@ -16,3 +16,4 @@ worker-configuration.d.ts
 *.mp3
 *.webm
 *.mkv
+web/dist-ssr

@@ -1,4 +1,30 @@
+# Media Licker: free video and MP3 downloader with no ads.
+# Everything is open to search engines and AI assistants, except temporary
+# download links (/lick/…) that expire after 10 minutes, and the API.
+
 User-agent: *
 Allow: /
+Disallow: /lick/
+Disallow: /download
+Disallow: /api/
+
+# AI search and assistants are welcome to read and cite the site.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bingbot
+User-agent: DuckAssistBot
+User-agent: CCBot
+Allow: /
+Disallow: /lick/
+Disallow: /download
+Disallow: /api/
 
 Sitemap: https://licker.zidhuxd.com/sitemap.xml
