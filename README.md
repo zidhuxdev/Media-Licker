@@ -9,7 +9,7 @@
 
 **Media Licker** is a fast, open-source, dual-interface (**Web App + Telegram Bot**) video and audio downloader powered by **`yt-dlp`**, **`FFmpeg`**, **Cloudflare Pages & Workers**, and **Railway**.
 
-- **Live Web App:** [media-licker.pages.dev](https://media-licker.pages.dev)
+- **Live Web App:** [licker.zidhuxd.com](https://licker.zidhuxd.com)
 - **Author:** [zidhuxd](https://github.com/zidhuxdev)
 
 ---
