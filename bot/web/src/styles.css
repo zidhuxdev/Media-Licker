@@ -1242,3 +1242,474 @@ body {
     height: 44px;
   }
 }
+
+/* ── Landing sections: steps, formats, sites, FAQ, open-source band ──────── */
+.sec {
+  margin-top: 88px;
+}
+
+/* shared card surface for the new sections */
+.step,
+.format-card,
+.faq-item,
+.oss-band {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+/* three steps */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  counter-reset: none;
+}
+
+.step {
+  position: relative;
+  padding: 22px 22px 24px;
+  overflow: hidden;
+}
+
+/* thin blue rail that ties the three steps together */
+.step::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--accent-grad);
+}
+
+.step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  margin-bottom: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent-grad);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 16px -8px rgba(47, 75, 216, 0.9);
+}
+
+.step-title,
+.format-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.step-copy,
+.format-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+/* formats */
+.formats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.format-card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  min-height: 190px;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.format-card:hover {
+  border-color: rgba(120, 140, 255, 0.45);
+  transform: translateY(-2px);
+}
+
+.format-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 30px;
+}
+
+.format-tag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--accent-grad);
+}
+
+.format-spec {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+@media (max-width: 1000px) and (min-width: 861px) {
+  .formats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* supported sites */
+.sites {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.site-chip {
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.site-chip-more {
+  border-color: rgba(120, 140, 255, 0.5);
+  color: #c7d0ff;
+  background: rgba(47, 75, 216, 0.16);
+}
+
+/* FAQ accordion */
+.faq {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.faq-item {
+  overflow: hidden;
+  transition: border-color 160ms ease;
+}
+
+.faq-item[open] {
+  border-color: rgba(120, 140, 255, 0.4);
+}
+
+.faq-q {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 14px 20px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.faq-q::-webkit-details-marker {
+  display: none;
+}
+
+.faq-q:focus-visible {
+  outline: 2px solid #6f86ff;
+  outline-offset: -2px;
+  border-radius: 14px;
+}
+
+/* plus that turns into a minus */
+.faq-icon {
+  position: relative;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+}
+
+.faq-icon::before,
+.faq-icon::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 1.6px;
+  border-radius: 2px;
+  background: var(--text);
+  transform: translate(-50%, -50%);
+  transition: transform 200ms ease;
+}
+
+.faq-icon::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.faq-item[open] .faq-icon::after {
+  transform: translate(-50%, -50%) rotate(0deg);
+}
+
+.faq-a {
+  margin: 0;
+  padding: 0 20px 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  animation: faq-in 220ms ease-out;
+}
+
+@keyframes faq-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* open-source band */
+.oss-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 32px;
+  background:
+    radial-gradient(90% 140% at 0% 0%, rgba(47, 75, 216, 0.28), transparent 60%),
+    var(--surface);
+  border-color: rgba(120, 140, 255, 0.3);
+}
+
+.oss-heading {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.oss-copy {
+  margin: 0;
+  max-width: 460px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.oss-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* phones: steps and formats swipe sideways like "How it saves" */
+@media (max-width: 860px) {
+  .sec {
+    margin-top: 56px;
+  }
+
+  .steps,
+  .formats {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 4px var(--gutter) 14px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .steps::-webkit-scrollbar,
+  .formats::-webkit-scrollbar {
+    display: none;
+  }
+
+  .step,
+  .format-card {
+    flex: 0 0 min(72%, 280px);
+    scroll-snap-align: start;
+  }
+
+  .format-card:hover {
+    transform: none;
+  }
+
+  .oss-band {
+    padding: 24px 20px;
+  }
+
+  .oss-heading {
+    font-size: 21px;
+  }
+
+  .oss-actions,
+  .oss-actions .footer-btn {
+    width: 100%;
+  }
+
+  .oss-actions .footer-btn {
+    justify-content: center;
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-chip {
+    padding: 8px 13px;
+    font-size: 13px;
+  }
+
+  .faq-q {
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+
+  .faq-a {
+    padding: 0 16px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-a {
+    animation: none;
+  }
+  .format-card:hover {
+    transform: none;
+  }
+}
+
+/* button labels never wrap; on phones the open-source buttons stack full width */
+.footer-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .oss-actions {
+    flex-direction: column;
+  }
+
+  .oss-actions .footer-btn {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+/* ── Site footer ────────────────────────────────────────────────────────── */
+html { scroll-behavior: smooth; }
+section[id] { scroll-margin-top: 24px; }
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  margin-top: 48px;
+  padding: 56px max(var(--gutter), env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+}
+
+.site-footer-inner {
+  max-width: 1000px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 48px;
+}
+
+.site-footer-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.site-footer-tag {
+  margin: 0;
+  max-width: 300px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.site-footer-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.site-footer-col h3 {
+  margin: 0 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.site-footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.site-footer-col a,
+.site-footer-bottom a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 14px;
+  transition: color 0.15s ease;
+}
+
+.site-footer-col a:hover,
+.site-footer-bottom a:hover {
+  color: var(--text);
+}
+
+.site-footer-bottom {
+  max-width: 1000px;
+  margin: 44px auto 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .site-footer {
+    padding-top: 40px;
+  }
+  .site-footer-inner {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .site-footer-col a {
+    display: inline-block;
+    padding: 4px 0;
+  }
+  .site-footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-top: 32px;
+  }
+}

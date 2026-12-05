@@ -18,6 +18,61 @@ const DEFAULT_MODE = {
   quality: "best",
 } as const;
 
+/* ── Landing page content ─────────────────────────────────────────────── */
+const STEPS = [
+  { n: "01", title: "Paste a link", copy: "From YouTube, TikTok, Instagram, X or any of 1,000+ sites." },
+  { n: "02", title: "Pick a quality", copy: "See every resolution the source really has, with its exact file size." },
+  { n: "03", title: "Save it", copy: "The file downloads straight to your device over six parallel connections." },
+];
+
+const FORMATS = [
+  { tag: "WEBM", title: "4K & 2K video", spec: "2160p · 1440p", copy: "Native VP9 + Opus, served as-is with no re-encoding." },
+  { tag: "MP4", title: "Full HD video", spec: "1080p and below", copy: "H.264 + AAC with faststart, so it plays on iPhone, Mac and Windows." },
+  { tag: "MP3", title: "Audio only", spec: "320 kbps", copy: "High-bitrate MP3 with title tags and cover art built in." },
+  { tag: "JPG", title: "Thumbnail", spec: "Full resolution", copy: "The original cover image, ready for a playlist or a post." },
+];
+
+const PLATFORMS = [
+  "YouTube",
+  "YouTube Shorts",
+  "TikTok",
+  "Instagram Reels",
+  "X / Twitter",
+  "Facebook",
+  "Vimeo",
+  "Reddit",
+  "SoundCloud",
+  "Twitch clips",
+  "Dailymotion",
+];
+
+const FAQS = [
+  {
+    q: "Is Media Licker free?",
+    a: "Yes. There is no account or sign-up, and the whole project is open source under the MIT license.",
+  },
+  {
+    q: "What is the highest quality I can get?",
+    a: "Up to 4K (2160p) when the source has it. You only ever see the qualities a video actually offers.",
+  },
+  {
+    q: "Why does it sometimes take a while?",
+    a: "Before listing qualities, the server reads every stream and measures exact file sizes. Long or 4K videos, and some sites, simply take longer.",
+  },
+  {
+    q: "Do you keep my files?",
+    a: "No. Files are prepared temporarily for your download and deleted right after it finishes.",
+  },
+  {
+    q: "Which sites are supported?",
+    a: "Anything yt-dlp supports, which is more than 1,000 sites. Private, members-only or age-restricted posts may not be available.",
+  },
+  {
+    q: "Can I host my own copy?",
+    a: "Yes. The repository has a step-by-step guide for Cloudflare Pages, Workers and Railway, plus an optional Telegram bot.",
+  },
+];
+
 function isValidHttpUrl(value: string): boolean {
   try {
     const u = new URL(value.trim());
@@ -792,7 +847,25 @@ export function App() {
               {inputError && <div className="error-banner">{inputError}</div>}
             </section>
 
-            <section className="stamps-section" aria-label="How Media Licker works">
+            <section id="steps" className="sec" aria-labelledby="steps-heading">
+              <div className="stamps-header">
+                <h2 className="stamps-heading" id="steps-heading">
+                  Three steps
+                </h2>
+                <span className="stamps-meta mono">No sign-up needed</span>
+              </div>
+              <ol className="steps">
+                {STEPS.map((st) => (
+                  <li className="step" key={st.n}>
+                    <span className="step-num mono">{st.n}</span>
+                    <h3 className="step-title">{st.title}</h3>
+                    <p className="step-copy">{st.copy}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <section id="how" className="stamps-section" aria-label="How Media Licker works">
               <div className="stamps-header">
                 <h2 className="stamps-heading">How it saves</h2>
                 <span className="stamps-meta mono">1,000+ supported sites</span>
@@ -854,23 +927,161 @@ export function App() {
                 </article>
               </div>
             </section>
+
+            <section id="formats" className="sec" aria-labelledby="formats-heading">
+              <div className="stamps-header">
+                <h2 className="stamps-heading" id="formats-heading">
+                  What you can save
+                </h2>
+                <span className="stamps-meta mono">Pick per download</span>
+              </div>
+              <div className="formats">
+                {FORMATS.map((f) => (
+                  <article className="format-card" key={f.tag}>
+                    <div className="format-top">
+                      <span className="format-tag mono">{f.tag}</span>
+                      <span className="format-spec mono">{f.spec}</span>
+                    </div>
+                    <h3 className="format-title">{f.title}</h3>
+                    <p className="format-copy">{f.copy}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section id="sites" className="sec" aria-labelledby="sites-heading">
+              <div className="stamps-header">
+                <h2 className="stamps-heading" id="sites-heading">
+                  Works with
+                </h2>
+                <span className="stamps-meta mono">Powered by yt-dlp</span>
+              </div>
+              <ul className="sites">
+                {PLATFORMS.map((p) => (
+                  <li className="site-chip" key={p}>
+                    {p}
+                  </li>
+                ))}
+                <li className="site-chip site-chip-more">+ 1,000 more</li>
+              </ul>
+            </section>
+
+            <section id="faq" className="sec" aria-labelledby="faq-heading">
+              <div className="stamps-header">
+                <h2 className="stamps-heading" id="faq-heading">
+                  Questions
+                </h2>
+              </div>
+              <div className="faq">
+                {FAQS.map((f) => (
+                  <details className="faq-item" key={f.q}>
+                    <summary className="faq-q">
+                      <span>{f.q}</span>
+                      <span className="faq-icon" aria-hidden="true" />
+                    </summary>
+                    <p className="faq-a">{f.a}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+
+            <section className="sec oss-band" aria-labelledby="oss-heading">
+              <div>
+                <h2 className="oss-heading" id="oss-heading">
+                  Open source. Yours to run.
+                </h2>
+                <p className="oss-copy">
+                  MIT licensed. Self-host the web app and the Telegram bot on Cloudflare and Railway.
+                </p>
+              </div>
+              <div className="oss-actions">
+                <a
+                  className="footer-btn"
+                  href="https://github.com/zidhuxdev/Media-Licker"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <IconGitHub />
+                  <span>View on GitHub</span>
+                </a>
+                <a
+                  className="footer-btn"
+                  href="https://github.com/zidhuxdev/Media-Licker/tree/main/bot#readme"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span>Setup guide</span>
+                </a>
+              </div>
+            </section>
           </>
         )}
       </main>
 
-      <footer className="footer">
-        <a
-          className="footer-btn"
-          href="https://github.com/zidhuxdev/Media-Licker"
-          target="_blank"
-          rel="noreferrer"
-        >
-          <IconGitHub />
-          <span>GitHub</span>
-        </a>
-        <a className="footer-btn" href="https://github.com/zidhuxdev" target="_blank" rel="noreferrer">
-          <span>Open source by zidhuxd</span>
-        </a>
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <div className="site-footer-brand">
+            <a
+              className="logo"
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateHome();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              <span className="logo-mark">
+                <BrandMark size={24} />
+              </span>
+              <span>Media Licker</span>
+            </a>
+            <p className="site-footer-tag">
+              Paste a link, pick a quality, save it. Free and open source.
+            </p>
+            <a
+              className="footer-btn"
+              href="https://github.com/zidhuxdev/Media-Licker"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <IconGitHub />
+              <span>Star on GitHub</span>
+            </a>
+          </div>
+
+          <nav className="site-footer-cols" aria-label="Footer">
+            <div className="site-footer-col">
+              <h3>Product</h3>
+              <ul>
+                <li><a href="/#steps">How it works</a></li>
+                <li><a href="/#formats">Formats</a></li>
+                <li><a href="/#sites">Supported sites</a></li>
+                <li><a href="/#faq">FAQ</a></li>
+              </ul>
+            </div>
+            <div className="site-footer-col">
+              <h3>Project</h3>
+              <ul>
+                <li>
+                  <a href="https://github.com/zidhuxdev/Media-Licker" target="_blank" rel="noreferrer">Source code</a>
+                </li>
+                <li>
+                  <a href="https://github.com/zidhuxdev/Media-Licker/tree/main/bot#readme" target="_blank" rel="noreferrer">Setup guide</a>
+                </li>
+                <li>
+                  <a href="https://github.com/zidhuxdev/Media-Licker/issues" target="_blank" rel="noreferrer">Report an issue</a>
+                </li>
+              </ul>
+            </div>
+          </nav>
+        </div>
+
+        <div className="site-footer-bottom">
+          <span>© {new Date().getFullYear()} Media Licker · MIT License</span>
+          <a href="https://github.com/zidhuxdev" target="_blank" rel="noreferrer">
+            Open source by zidhuxd
+          </a>
+        </div>
       </footer>
     </div>
   );
