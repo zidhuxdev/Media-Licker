@@ -1,7 +1,31 @@
 import { spawn } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { log } from "./logger.js";
+
+/**
+ * Encoder threads. "-threads 0" makes ffmpeg start one thread per CPU it can see, and
+ * on shared hosts (Railway) that is the whole machine, which can exhaust the
+ * container's memory and get ffmpeg killed. Cap it; FFMPEG_THREADS overrides.
+ */
+export const FFMPEG_THREADS = String(
+  Math.max(1, Number(process.env.FFMPEG_THREADS) || Math.min(availableParallelism(), 4)),
+);
+
+/** Turn ffmpeg's stderr into a short, readable error (no progress lines). */
+export function summarizeFfmpegError(stderr, { bin = "ffmpeg", code = null, signal = null } = {}) {
+  if (signal) {
+    return `${bin} was stopped by the system (${signal}), most likely out of memory.`;
+  }
+  const lines = String(stderr || "")
+    .split(/[\r\n]+/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .filter((l) => !/^(frame|size)=|^(handler_name|vendor_id|encoder|creation_time|major_brand|minor_version|compatible_brands|Duration|Stream #|Metadata:|Input #|Output #|Press \[q\])/i.test(l));
+  const useful = lines.slice(-2).join(" ").slice(0, 300);
+  return useful || `${bin} failed with exit code ${code}.`;
+}
 
 function killTree(child) {
   if (!child?.pid) return;
@@ -62,15 +86,17 @@ function runCommand(bin, args, { timeoutMs = 600_000, signal, captureStdout = fa
       stderr += b.toString("utf8");
     });
     child.on("error", fail);
-    child.on("close", (code) => {
+    child.on("close", (code, exitSignal) => {
       if (settled) return;
       settled = true;
       cleanup();
       if (code === 0) {
         resolve(stdout);
       } else {
-        const msg = stderr.split("\n").filter(Boolean).slice(-3).join("\n");
-        reject(new Error(msg || `${bin} failed with exit code ${code}`));
+        const name = String(bin).split("/").pop();
+        const msg = summarizeFfmpegError(stderr, { bin: name, code, signal: exitSignal });
+        log("warn", "command failed", { bin: name, code, signal: exitSignal, tail: stderr.slice(-600) });
+        reject(new Error(msg));
       }
     });
   });
@@ -218,8 +244,9 @@ export async function ensureCompatibleVideo(
       config.ffmpegPath,
       [
         "-y",
+        "-threads", FFMPEG_THREADS,
         "-i", filePath,
-        "-threads", "0",
+        "-threads", FFMPEG_THREADS,
         "-c:v", "libx264",
         "-preset", preset,
         ...rateControlArgs,
@@ -283,7 +310,9 @@ export async function ensureCompatibleVideo(
     config.ffmpegPath,
     [
       "-y",
+      "-threads", FFMPEG_THREADS,
       "-i", work,
+      "-threads", FFMPEG_THREADS,
       "-c:v", "libx264",
       "-preset", "veryfast",
       "-b:v", `${plan.videoKbps}k`,

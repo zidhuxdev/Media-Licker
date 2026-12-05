@@ -31,6 +31,9 @@ export function cleanUserError(err) {
   if (/age-restricted|age/i.test(msg) && /confirm|sign in|gate/i.test(msg)) {
     return "Age-gated content. Configure cookies from a logged-in browser.";
   }
+  if (/(^|\s)frame=\s*\d+|handler_name\s*:|was stopped by the system/i.test(msg)) {
+    return "Converting the video failed on our server. Please try again, or pick a lower quality.";
+  }
   return msg.slice(0, 360);
 }
 

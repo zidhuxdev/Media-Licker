@@ -455,15 +455,23 @@ export async function downloadMedia(
         onProgress?.({ phase: "postprocessing", percent: 99 });
         // isHighLimit: false keeps quality-based CRF 20 instead of matching the VP9 file size,
         // which would look softer in H.264. maxBytes: 0 means no size cap.
-        const result = await ensureCompatibleVideo(config, raw, {
-          maxBytes: 0,
-          isHighLimit: false,
-          forceH264: true,
-          signal,
-        });
-        ready = result.path;
-        videoWidth = result.width || 0;
-        videoHeight = result.height || 0;
+        try {
+          const result = await ensureCompatibleVideo(config, raw, {
+            maxBytes: 0,
+            isHighLimit: false,
+            forceH264: true,
+            signal,
+          });
+          ready = result.path;
+          videoWidth = result.width || 0;
+          videoHeight = result.height || 0;
+        } catch (err) {
+          if (/Cancelled/i.test(err.message)) throw err;
+          // Better a file that plays on most devices than no file at all
+          log("warn", "iPhone conversion failed — sending the original file instead", {
+            err: err.message,
+          });
+        }
       }
     }
 
