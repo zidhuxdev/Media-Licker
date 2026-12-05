@@ -1,5 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="4" fill="#121211" />
-  <path d="M5 18.5L14.5 11V17L5 22.5V18.5Z" fill="#f5f3ec" />
-  <path d="M27 18.5L17.5 11V17L27 22.5V18.5Z" fill="#f75ca3" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -110 740 740" fill="none">
+  <defs>
+    <linearGradient id="ml-lip" x1="180" y1="20" x2="520" y2="510" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8ea0ff"/>
+      <stop offset="0.45" stop-color="#4a63f0"/>
+      <stop offset="1" stop-color="#1b2593"/>
+    </linearGradient>
+    <radialGradient id="ml-shine" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(400 430) rotate(-8) scale(210 46)">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="ml-mouth">
+      <path d="M15 340 C140 290 330 200 470 140 C530 115 570 100 598 96 C606 150 640 230 735 278 C600 300 470 330 330 345 C220 355 110 352 15 340 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- lips -->
+  <path fill="url(#ml-lip)" d="M2 336 C60 270 190 130 300 96 C352 80 392 92 410 112 C450 52 512 6 574 12 C652 20 700 150 738 276 C722 368 630 470 470 496 C320 520 112 470 2 336 Z"/>
+  <ellipse cx="400" cy="430" rx="210" ry="46" fill="url(#ml-shine)"/>
+
+  <!-- mouth -->
+  <g clip-path="url(#ml-mouth)">
+    <rect x="0" y="80" width="740" height="300" fill="#0a0c1c"/>
+    <path fill="#ff6fb8" d="M300 250 C380 180 470 120 600 86 L640 200 C560 190 440 200 300 250 Z"/>
+    <!-- lower teeth -->
+    <g fill="#fbfaf5">
+      <rect x="150" y="334" width="80" height="60" rx="12"/>
+      <rect x="236" y="332" width="104" height="60" rx="14"/>
+      <rect x="346" y="327" width="104" height="60" rx="14"/>
+      <rect x="456" y="318" width="92" height="60" rx="14"/>
+      <rect x="554" y="302" width="80" height="60" rx="14"/>
+    </g>
+    <!-- upper teeth -->
+    <g fill="#fbfaf5">
+      <path d="M158 300 C170 290 210 282 226 280 L226 316 C226 326 218 330 200 330 C176 330 162 326 158 318 Z"/>
+      <path d="M232 262 C260 250 300 240 330 232 L330 312 C330 326 318 332 290 332 C252 332 236 326 232 312 Z"/>
+      <path d="M337 226 C370 212 405 200 440 190 L440 306 C440 322 428 328 392 328 C352 328 337 322 337 306 Z"/>
+      <path d="M447 186 C478 176 506 168 536 160 L536 296 C536 312 524 318 492 318 C460 318 447 312 447 298 Z"/>
+      <path d="M542 158 C562 152 584 148 606 146 L612 280 C612 292 600 298 578 298 C552 298 542 292 542 280 Z"/>
+    </g>
+    <!-- gold sparkles -->
+    <g fill="#ffd21f">
+      <path d="M491 206 C496 236 504 244 532 250 C504 256 496 264 491 294 C486 264 478 256 450 250 C478 244 486 236 491 206 Z"/>
+      <path d="M577 192 C581 218 587 225 610 230 C587 235 581 242 577 268 C573 242 567 235 544 230 C567 225 573 218 577 192 Z"/>
+    </g>
+  </g>
+  <path stroke="#0a0c1c" stroke-width="6" stroke-linejoin="round" d="M15 340 C140 290 330 200 470 140 C530 115 570 100 598 96 C606 150 640 230 735 278 C600 300 470 330 330 345 C220 355 110 352 15 340 Z"/>
 </svg>

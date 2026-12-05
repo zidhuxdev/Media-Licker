@@ -1331,7 +1331,7 @@ body {
 }
 
 .format-card:hover {
-  border-color: rgba(120, 140, 255, 0.45);
+  border-color: var(--border-strong);
   transform: translateY(-2px);
 }
 
@@ -1712,4 +1712,35 @@ section[id] { scroll-margin-top: 24px; }
     align-items: flex-start;
     margin-top: 32px;
   }
+}
+
+/* "Three steps" is desktop/tablet only */
+@media (max-width: 640px) {
+  #steps {
+    display: none;
+  }
+}
+
+/* ── Blue lips brand mark ───────────────────────────────────────────────── */
+.logo-mark {
+  width: auto;
+  height: 28px;
+}
+
+.brand-mark {
+  display: block;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.logo-word {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.logo-accent {
+  background: linear-gradient(100deg, #9aabff 0%, #4a63f0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }

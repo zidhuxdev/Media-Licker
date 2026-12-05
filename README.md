@@ -1,4 +1,10 @@
-# Media Licker
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="bot/web/public/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="bot/web/public/logo-light.svg">
+    <img alt="Media Licker" src="bot/web/public/logo-light.svg" width="420">
+  </picture>
+</p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](./LICENSE)
 [![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)

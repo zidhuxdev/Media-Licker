@@ -128,11 +128,17 @@ function formatSpeed(bytesPerSec: number | null): string {
 
 /* ── Bespoke Brand Geometric Mark & Woodblock Stamp Illustrations ───────── */
 function BrandMark({ size = 22 }: { size?: number }) {
+  // blue lips mark; the artwork is 740 x 520
   return (
-    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
-      <path d="M2 18L12.5 8V15L2 22V18Z" fill="currentColor" />
-      <path d="M26 18L15.5 8V15L26 22V18Z" fill="currentColor" />
-    </svg>
+    <img
+      className="brand-mark"
+      src="/logo-mark.svg"
+      width={Math.round((size * 740) / 520)}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }
 
@@ -777,9 +783,9 @@ export function App() {
             }}
           >
             <span className="logo-mark">
-              <BrandMark size={24} />
+              <BrandMark size={26} />
             </span>
-            <span>Media Licker</span>
+            <span className="logo-word">Media <span className="logo-accent">Licker</span></span>
           </a>
 
           <div className="nav-links">
@@ -847,24 +853,6 @@ export function App() {
               {inputError && <div className="error-banner">{inputError}</div>}
             </section>
 
-            <section id="steps" className="sec" aria-labelledby="steps-heading">
-              <div className="stamps-header">
-                <h2 className="stamps-heading" id="steps-heading">
-                  Three steps
-                </h2>
-                <span className="stamps-meta mono">No sign-up needed</span>
-              </div>
-              <ol className="steps">
-                {STEPS.map((st) => (
-                  <li className="step" key={st.n}>
-                    <span className="step-num mono">{st.n}</span>
-                    <h3 className="step-title">{st.title}</h3>
-                    <p className="step-copy">{st.copy}</p>
-                  </li>
-                ))}
-              </ol>
-            </section>
-
             <section id="how" className="stamps-section" aria-label="How Media Licker works">
               <div className="stamps-header">
                 <h2 className="stamps-heading">How it saves</h2>
@@ -926,6 +914,24 @@ export function App() {
                   </div>
                 </article>
               </div>
+            </section>
+
+            <section id="steps" className="sec" aria-labelledby="steps-heading">
+              <div className="stamps-header">
+                <h2 className="stamps-heading" id="steps-heading">
+                  Three steps
+                </h2>
+                <span className="stamps-meta mono">No sign-up needed</span>
+              </div>
+              <ol className="steps">
+                {STEPS.map((st) => (
+                  <li className="step" key={st.n}>
+                    <span className="step-num mono">{st.n}</span>
+                    <h3 className="step-title">{st.title}</h3>
+                    <p className="step-copy">{st.copy}</p>
+                  </li>
+                ))}
+              </ol>
             </section>
 
             <section id="formats" className="sec" aria-labelledby="formats-heading">
@@ -1031,9 +1037,9 @@ export function App() {
               }}
             >
               <span className="logo-mark">
-                <BrandMark size={24} />
+                <BrandMark size={26} />
               </span>
-              <span>Media Licker</span>
+              <span className="logo-word">Media <span className="logo-accent">Licker</span></span>
             </a>
             <p className="site-footer-tag">
               Paste a link, pick a quality, save it. Free and open source.
@@ -1053,7 +1059,7 @@ export function App() {
             <div className="site-footer-col">
               <h3>Product</h3>
               <ul>
-                <li><a href="/#steps">How it works</a></li>
+                <li><a href="/#how">How it works</a></li>
                 <li><a href="/#formats">Formats</a></li>
                 <li><a href="/#sites">Supported sites</a></li>
                 <li><a href="/#faq">FAQ</a></li>
