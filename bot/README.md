@@ -139,5 +139,3 @@ npm test                 # unit and integration tests
 npm run build:web        # build the website
 npm run typecheck:worker # type-check the Cloudflare API
 ```
-
-Read [`CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a pull request.

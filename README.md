@@ -68,14 +68,6 @@ Follow the short [deployment guide](./bot/README.md#put-it-online): the download
 
 ---
 
-## Contributing & Security
-
-- Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) before opening a pull request.
-- Report security vulnerabilities via [`SECURITY.md`](./SECURITY.md).
-- Media Licker is intended for downloading media you have the rights or permission to access.
-
----
-
 ## License
 
 Licensed under the [MIT License](./LICENSE) by **zidhuxd**.
