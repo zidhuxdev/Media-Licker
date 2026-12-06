@@ -35,35 +35,30 @@
 
 ## Run it on your computer
 
-**1. Install the three tools it needs** (one time only):
-
-| Your system | Command |
-|---|---|
-| macOS ([Homebrew](https://brew.sh)) | `brew install node yt-dlp ffmpeg` |
-| Windows | `winget install OpenJS.NodeJS.LTS yt-dlp.yt-dlp Gyan.FFmpeg` |
-| Linux | Install [Node.js 20+](https://nodejs.org), then `sudo apt install ffmpeg` and `pipx install yt-dlp` |
-
-**2. Download the project and install it:**
+All you need is **[Node.js 20+](https://nodejs.org)** and **Git**. Clone the repo, enter `bot`, and run one command:
 
 ```bash
 git clone https://github.com/zidhuxdev/Media-Licker.git
 cd Media-Licker/bot
-npm run setup
+npm run local
 ```
 
-**3. Start it** (two terminal windows, both inside `Media-Licker/bot`):
+`npm run local` takes care of everything automatically:
+- Installs all Node.js packages for the server and web app (if not already installed).
+- Downloads and installs **`yt-dlp`** (and installs **`ffmpeg`** if missing and supported on your system) if not already installed.
+- Builds the web UI and starts your local web server in the same terminal window at **http://localhost:8080**, then opens it automatically in your browser.
 
-```bash
-npm run dev        # window 1: the downloader
-```
+<details>
+<summary><b>Useful options</b>: keep in terminal without auto-opening, custom port, or hot-reload dev mode</summary>
 
-```bash
-npm run dev:web    # window 2: the website
-```
+- **Print the URL without opening a browser window:** `npm run local -- --no-open`
+- **Use a custom port:** `npm run local -- --port 3000`
+- **Frontend + backend live-reload dev mode** (runs both in one window and opens `http://localhost:5173`): `npm run local -- --dev`
+- **Install dependencies & tools only** (without starting the server): `npm run setup`
 
-Open **http://localhost:5173** and paste a link. That's it.
+</details>
 
-> The Telegram bot is optional. To turn it on, copy `env.example` to `.env` and put your bot token from [@BotFather](https://t.me/BotFather) in `BOT_TOKEN`.
+> The Telegram bot is optional. To turn it on, copy `env.example` to `.env`, put your bot token from [@BotFather](https://t.me/BotFather) in `BOT_TOKEN`, and run `npm run local`.
 
 ---
 

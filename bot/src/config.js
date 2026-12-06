@@ -1,5 +1,16 @@
 import dns from "node:dns";
+import { existsSync } from "node:fs";
 import https from "node:https";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const LOCAL_TOOLS_DIR = resolve(fileURLToPath(new URL("../.tools", import.meta.url)));
+
+function defaultToolPath(name) {
+  const exe = process.platform === "win32" ? `${name}.exe` : name;
+  const localPath = join(LOCAL_TOOLS_DIR, exe);
+  return existsSync(localPath) ? localPath : name;
+}
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -112,9 +123,9 @@ export function loadConfig({ requireBotToken = false } = {}) {
     tempFileTtlMs: num("TEMP_FILE_TTL_MS", 5 * 60 * 1000),
     rateLimitWindowMs: num("RATE_LIMIT_WINDOW_MS", 60_000),
     rateLimitMax: num("RATE_LIMIT_MAX", 20),
-    ytdlpPath: process.env.YTDLP_PATH?.trim() || "yt-dlp",
-    ffmpegPath: process.env.FFMPEG_PATH?.trim() || "ffmpeg",
-    ffprobePath: process.env.FFPROBE_PATH?.trim() || "ffprobe",
+    ytdlpPath: process.env.YTDLP_PATH?.trim() || defaultToolPath("yt-dlp"),
+    ffmpegPath: process.env.FFMPEG_PATH?.trim() || defaultToolPath("ffmpeg"),
+    ffprobePath: process.env.FFPROBE_PATH?.trim() || defaultToolPath("ffprobe"),
     cookiesFile: process.env.COOKIES_FILE?.trim() || "",
     cookiesB64: process.env.COOKIES_B64?.trim() || "",
     extraYtdlpArgs: process.env.EXTRA_YTDLP_ARGS?.trim() || "",

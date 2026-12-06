@@ -6,6 +6,7 @@ node_modules/
 .railway/
 .wrangler/
 .tmp/
+.tools/
 downloads/
 cookies*.txt
 *.mp4

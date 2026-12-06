@@ -1,7 +1,7 @@
 import { createReadStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import http from "node:http";
-import { extname, join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApiRouter } from "./api-routes.js";
 import { log } from "./logger.js";
@@ -27,7 +27,7 @@ async function serveStatic(req, res) {
   if (!rel) rel = "index.html";
 
   let target = resolve(WEB_DIST_DIR, rel);
-  if (!target.startsWith(WEB_DIST_DIR)) {
+  if (target !== WEB_DIST_DIR && !target.startsWith(WEB_DIST_DIR + sep)) {
     res.writeHead(403);
     res.end("forbidden");
     return true;

@@ -4,6 +4,7 @@ node_modules
 .dev.vars
 .railway
 .tmp
+.tools
 .wrangler
 .DS_Store
 cookies*.txt

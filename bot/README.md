@@ -10,31 +10,25 @@ Paste a link, pick a quality, save it. This folder has everything: the website (
 
 ## Run it on your computer
 
-**1. Install the tools** (one time only):
-
-| Your system | Command |
-|---|---|
-| macOS ([Homebrew](https://brew.sh)) | `brew install node yt-dlp ffmpeg` |
-| Windows | `winget install OpenJS.NodeJS.LTS yt-dlp.yt-dlp Gyan.FFmpeg` |
-| Linux | Install [Node.js 20+](https://nodejs.org), then `sudo apt install ffmpeg` and `pipx install yt-dlp` |
-
-**2. Install the project** (inside this `bot` folder):
+Only **[Node.js 20+](https://nodejs.org)** and **Git** are required. Clone the repo, enter `bot`, and run `npm run local`:
 
 ```bash
-npm run setup
+git clone https://github.com/zidhuxdev/Media-Licker.git
+cd Media-Licker/bot
+npm run local
 ```
 
-**3. Start it** in two terminal windows:
+`npm run local` automatically:
+1. Installs any missing npm packages in `bot/` and `bot/web/`.
+2. Installs **`yt-dlp`** (and **`ffmpeg`** when missing via Homebrew/winget/system package manager) if not already installed.
+3. Builds the web app if needed, starts the web server in the same terminal window at **http://localhost:8080**, and automatically opens it in your browser.
 
-```bash
-npm run dev        # window 1: the downloader (port 8080)
-```
+Optional flags (run inside `bot/`):
 
-```bash
-npm run dev:web    # window 2: the website (port 5173)
-```
-
-Open **http://localhost:5173**. Done.
+- `npm run local -- --no-open` — start the server and show the URL in the terminal without opening a browser window.
+- `npm run local -- --port 3000` — run on a custom port.
+- `npm run local -- --dev` — run backend watch mode + Vite dev server together in one window and open `http://localhost:5173`.
+- `npm run setup` — install packages, `yt-dlp`, `ffmpeg`, and build the web app without starting the server.
 
 ---
 
