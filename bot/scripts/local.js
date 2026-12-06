@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -15,10 +14,18 @@ import {
   openBrowser,
   parseCliArgs,
   probeExecutable,
-  runNpm,
+  runCmdAsync,
+  runNpmAsync,
   spawnNpm,
   waitForHttpReady,
 } from "./local-lib.js";
+import {
+  createStepSpinner,
+  logStepOk,
+  logStepWarn,
+  printHeader,
+  printServerBanner,
+} from "./term-ui.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BOT_DIR = resolve(__dirname, "..");
@@ -26,28 +33,16 @@ const WEB_DIR = join(BOT_DIR, "web");
 const TOOLS_DIR = join(BOT_DIR, ".tools");
 
 function printHelp() {
+  printHeader();
   console.log(`
-Media Licker — Local Runner
-
-Usage:
-  npm run local              Install missing tools/packages & start local web server
-  npm run local -- --no-open Start local web server without auto-opening browser
-  npm run local -- --port N  Serve on a specific port (default: 8080)
-  npm run local -- --dev     Run backend + Vite hot-reload dev server in one window
-  npm run setup              Install dependencies & tools only (without starting server)
+  Usage:
+    npm run local                Install missing tools/packages & start local web server
+    npm run local -- --no-open   Start server without auto-opening browser
+    npm run local -- --port N    Serve on a specific port (default: 8080)
+    npm run local -- --dev       Run backend + Vite hot-reload dev server in one window
+    npm run local -- --verbose   Show full npm/build/server logs
+    npm run setup                Install dependencies & tools only (without starting server)
 `);
-}
-
-function logStep(msg) {
-  console.log(`\n[media-licker] ${msg}`);
-}
-
-function logOk(msg) {
-  console.log(`[media-licker] ✓ ${msg}`);
-}
-
-function logWarn(msg) {
-  console.warn(`[media-licker] ! ${msg}`);
 }
 
 function resolveBinary(envVarName, binName, probeArgs = ["--version"]) {
@@ -65,132 +60,140 @@ function resolveBinary(envVarName, binName, probeArgs = ["--version"]) {
   return null;
 }
 
-function installYtdlpFallback() {
+async function runWithSpinner(label, doneLabel, fn) {
+  const spinner = createStepSpinner(label);
+  try {
+    const res = await fn();
+    spinner.succeed(doneLabel);
+    return res;
+  } catch (err) {
+    spinner.fail(`${label} failed`);
+    throw err;
+  }
+}
+
+async function installYtdlpFallback(verbose) {
   if (process.platform === "darwin" && probeExecutable("brew", ["--version"]).ok) {
-    logStep("Trying Homebrew install for yt-dlp...");
-    const res = spawnSync("brew", ["install", "yt-dlp"], { stdio: "inherit" });
+    const res = await runCmdAsync("brew", ["install", "--quiet", "yt-dlp"], { verbose });
     if (res.status === 0) return true;
   }
   if (process.platform === "win32" && probeExecutable("winget", ["--version"]).ok) {
-    logStep("Trying winget install for yt-dlp...");
-    const res = spawnSync(
+    const res = await runCmdAsync(
       "winget",
-      ["install", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "yt-dlp.yt-dlp"],
-      { stdio: "inherit" },
+      ["install", "--silent", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "yt-dlp.yt-dlp"],
+      { verbose },
     );
     if (res.status === 0) return true;
   }
   if (probeExecutable("pipx", ["--version"]).ok) {
-    logStep("Trying pipx install for yt-dlp...");
-    const res = spawnSync("pipx", ["install", "yt-dlp"], { stdio: "inherit" });
+    const res = await runCmdAsync("pipx", ["install", "yt-dlp"], { verbose });
     if (res.status === 0) return true;
   }
   if (probeExecutable("python3", ["-m", "pip", "--version"]).ok) {
-    logStep("Trying pip user install for yt-dlp...");
-    const res = spawnSync("python3", ["-m", "pip", "install", "--user", "-U", "yt-dlp"], {
-      stdio: "inherit",
+    const res = await runCmdAsync("python3", ["-m", "pip", "install", "--quiet", "--user", "-U", "yt-dlp"], {
+      verbose,
     });
     if (res.status === 0) return true;
   }
   return false;
 }
 
-async function ensureYtdlp() {
+async function ensureYtdlp(verbose) {
   const existing = resolveBinary("YTDLP_PATH", "yt-dlp");
   if (existing) {
-    logOk(`yt-dlp ready (${existing.version || existing.path})`);
+    logStepOk(`yt-dlp ready (${existing.version || existing.path})`);
     return existing.path;
   }
 
   const info = getYtdlpDownloadInfo();
   const dest = join(TOOLS_DIR, info.filename);
-  logStep(`yt-dlp not found — downloading ${info.assetName} to ${dest}...`);
+  const spinner = createStepSpinner(`Installing yt-dlp (${info.assetName})...`);
   try {
     await downloadFile(info.url, dest);
     const check = probeExecutable(dest, ["--version"]);
     if (check.ok) {
-      logOk(`yt-dlp installed (${check.version})`);
+      spinner.succeed(`yt-dlp installed (${check.version})`);
       return dest;
     }
   } catch (err) {
-    logWarn(`Direct yt-dlp download failed (${err.message}). Trying package manager fallback...`);
+    if (verbose) logStepWarn(`Direct yt-dlp download failed (${err.message})`);
   }
 
-  if (installYtdlpFallback()) {
+  if (await installYtdlpFallback(verbose)) {
     const after = resolveBinary("YTDLP_PATH", "yt-dlp");
     if (after) {
-      logOk(`yt-dlp installed (${after.version})`);
+      spinner.succeed(`yt-dlp installed (${after.version})`);
       return after.path;
     }
   }
 
+  spinner.fail("Could not install yt-dlp");
   throw new Error(
     "Could not install yt-dlp automatically. Please install yt-dlp (https://github.com/yt-dlp/yt-dlp#installation) and re-run `npm run local`.",
   );
 }
 
-function tryInstallFfmpeg() {
+async function tryInstallFfmpeg(verbose) {
   if (process.platform === "darwin" && probeExecutable("brew", ["--version"]).ok) {
-    logStep("ffmpeg not found — installing via Homebrew (`brew install ffmpeg`)...");
-    return spawnSync("brew", ["install", "ffmpeg"], { stdio: "inherit" }).status === 0;
+    const res = await runCmdAsync("brew", ["install", "--quiet", "ffmpeg"], { verbose });
+    return res.status === 0;
   }
   if (process.platform === "win32" && probeExecutable("winget", ["--version"]).ok) {
-    logStep("ffmpeg not found — installing via winget (`Gyan.FFmpeg`)...");
-    return (
-      spawnSync(
-        "winget",
-        ["install", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "Gyan.FFmpeg"],
-        { stdio: "inherit" },
-      ).status === 0
+    const res = await runCmdAsync(
+      "winget",
+      ["install", "--silent", "--accept-package-agreements", "--accept-source-agreements", "-e", "--id", "Gyan.FFmpeg"],
+      { verbose },
     );
+    return res.status === 0;
   }
   if (process.platform === "linux") {
     const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
     const prefix = isRoot ? [] : probeExecutable("sudo", ["-n", "true"]).ok ? ["sudo", "-n"] : null;
     if (prefix) {
-      const runPkg = (cmd, args) =>
-        spawnSync(prefix[0] || cmd, prefix.length ? [...prefix.slice(1), cmd, ...args] : args, {
-          stdio: "inherit",
-        }).status === 0;
+      const runPkg = async (cmd, args) => {
+        const bin = prefix[0] || cmd;
+        const full = prefix.length ? [...prefix.slice(1), cmd, ...args] : args;
+        return (await runCmdAsync(bin, full, { verbose })).status === 0;
+      };
 
       if (probeExecutable("apt-get", ["--version"]).ok) {
-        logStep("ffmpeg not found — installing via apt-get...");
-        if (runPkg("apt-get", ["update"]) && runPkg("apt-get", ["install", "-y", "ffmpeg"])) return true;
+        if ((await runPkg("apt-get", ["update", "-qq"])) && (await runPkg("apt-get", ["install", "-y", "-qq", "ffmpeg"]))) {
+          return true;
+        }
       } else if (probeExecutable("dnf", ["--version"]).ok) {
-        logStep("ffmpeg not found — installing via dnf...");
-        if (runPkg("dnf", ["install", "-y", "ffmpeg"])) return true;
+        if (await runPkg("dnf", ["install", "-y", "-q", "ffmpeg"])) return true;
       } else if (probeExecutable("pacman", ["--version"]).ok) {
-        logStep("ffmpeg not found — installing via pacman...");
-        if (runPkg("pacman", ["-S", "--noconfirm", "ffmpeg"])) return true;
+        if (await runPkg("pacman", ["-S", "--noconfirm", "ffmpeg"])) return true;
       }
     }
   }
   return false;
 }
 
-function ensureFfmpeg() {
+async function ensureFfmpeg(verbose) {
   let ffmpeg = resolveBinary("FFMPEG_PATH", "ffmpeg", ["-version"]);
   let ffprobe = resolveBinary("FFPROBE_PATH", "ffprobe", ["-version"]);
 
   if (!ffmpeg) {
-    if (tryInstallFfmpeg()) {
+    const spinner = createStepSpinner("Installing ffmpeg...");
+    const installed = await tryInstallFfmpeg(verbose);
+    if (installed) {
       ffmpeg = resolveBinary("FFMPEG_PATH", "ffmpeg", ["-version"]);
       ffprobe = resolveBinary("FFPROBE_PATH", "ffprobe", ["-version"]);
     }
-  }
-
-  if (ffmpeg) {
-    logOk(`ffmpeg ready (${ffmpeg.version.split(" ").slice(0, 3).join(" ") || ffmpeg.path})`);
+    if (ffmpeg) {
+      spinner.succeed(`ffmpeg installed (${ffmpeg.version.split(" ").slice(0, 3).join(" ") || ffmpeg.path})`);
+    } else {
+      const hint =
+        process.platform === "darwin"
+          ? "brew install ffmpeg"
+          : process.platform === "win32"
+            ? "winget install Gyan.FFmpeg"
+            : "sudo apt install ffmpeg";
+      spinner.warn(`ffmpeg not found — MP3/MP4 merging needs it (${hint})`);
+    }
   } else {
-    const hint =
-      process.platform === "darwin"
-        ? "brew install ffmpeg"
-        : process.platform === "win32"
-          ? "winget install Gyan.FFmpeg"
-          : "sudo apt install ffmpeg";
-    logWarn(
-      `ffmpeg not found — MP3 extraction and MP4 merging may fail until installed (${hint}).`,
-    );
+    logStepOk(`ffmpeg ready (${ffmpeg.version.split(" ").slice(0, 3).join(" ") || ffmpeg.path})`);
   }
 
   return {
@@ -199,38 +202,52 @@ function ensureFfmpeg() {
   };
 }
 
-function ensureNpmDependencies() {
+async function ensureNpmDependencies(verbose) {
+  const npmFlags = verbose ? ["install"] : ["install", "--no-audit", "--no-fund", "--loglevel=error"];
+
   if (!hasInstalledPackages(BOT_DIR)) {
-    logStep("Installing bot npm packages...");
-    const res = runNpm(["install"], BOT_DIR);
-    if (res.status !== 0) throw new Error("Failed to install bot npm packages.");
-    logOk("Bot npm packages installed");
+    await runWithSpinner("Installing bot packages...", "Bot packages installed", async () => {
+      const res = await runNpmAsync(npmFlags, BOT_DIR, { verbose });
+      if (res.status !== 0) {
+        throw new Error(res.output || "Failed to install bot npm packages.");
+      }
+    });
   } else {
-    logOk("Bot npm packages already installed");
+    logStepOk("Bot packages ready");
   }
 
   if (!hasInstalledPackages(WEB_DIR, { includeDev: true })) {
-    logStep("Installing web npm packages...");
-    const res = runNpm(["--prefix", "web", "install"], BOT_DIR);
-    if (res.status !== 0) throw new Error("Failed to install web npm packages.");
-    logOk("Web npm packages installed");
+    const webFlags = verbose
+      ? ["--prefix", "web", "install"]
+      : ["--prefix", "web", "install", "--no-audit", "--no-fund", "--loglevel=error"];
+    await runWithSpinner("Installing web packages...", "Web packages installed", async () => {
+      const res = await runNpmAsync(webFlags, BOT_DIR, { verbose });
+      if (res.status !== 0) {
+        throw new Error(res.output || "Failed to install web npm packages.");
+      }
+    });
   } else {
-    logOk("Web npm packages already installed");
+    logStepOk("Web packages ready");
   }
 }
 
-function ensureWebBuilt() {
+async function ensureWebBuilt(verbose) {
   if (!needsWebBuild(WEB_DIR)) {
-    logOk("Web UI already built");
+    logStepOk("Web UI ready");
     return;
   }
-  logStep("Building web UI...");
-  const res = runNpm(["--prefix", "web", "run", "build"], BOT_DIR);
-  if (res.status !== 0) throw new Error("Failed to build the web UI.");
-  logOk("Web UI built");
+  await runWithSpinner("Building web UI...", "Web UI built", async () => {
+    const args = verbose
+      ? ["--prefix", "web", "run", "build"]
+      : ["--silent", "--prefix", "web", "run", "build"];
+    const res = await runNpmAsync(args, BOT_DIR, { verbose });
+    if (res.status !== 0) {
+      throw new Error(res.output || "Failed to build the web UI.");
+    }
+  });
 }
 
-function buildChildEnv({ port, ytdlpPath, ffmpegPath, ffprobePath, serveStaticWeb }) {
+function buildChildEnv({ port, ytdlpPath, ffmpegPath, ffprobePath, serveStaticWeb, verbose }) {
   const pathParts = [TOOLS_DIR];
   for (const binPath of [ytdlpPath, ffmpegPath, ffprobePath]) {
     if (binPath && (binPath.includes("/") || binPath.includes("\\"))) {
@@ -244,25 +261,12 @@ function buildChildEnv({ port, ytdlpPath, ffmpegPath, ffprobePath, serveStaticWe
     PATH: pathParts.join(delimiter),
     PORT: String(port),
     SERVE_STATIC_WEB: serveStaticWeb ? "true" : "false",
+    LOG_LEVEL: process.env.LOG_LEVEL || (verbose ? "info" : "warn"),
   };
   if (ytdlpPath && ytdlpPath !== "yt-dlp") env.YTDLP_PATH = ytdlpPath;
   if (ffmpegPath && ffmpegPath !== "ffmpeg") env.FFMPEG_PATH = ffmpegPath;
   if (ffprobePath && ffprobePath !== "ffprobe") env.FFPROBE_PATH = ffprobePath;
   return env;
-}
-
-function printBanner(url, { autoOpened }) {
-  const bar = "━".repeat(56);
-  console.log(`\n${bar}`);
-  console.log(`  Media Licker local web server is running!`);
-  console.log(`  Open in browser : ${url}`);
-  console.log(`  Health check    : ${url}/health`);
-  if (autoOpened) {
-    console.log(`  (Opened automatically in your browser — Ctrl+C to stop)`);
-  } else {
-    console.log(`  (Press Ctrl+C to stop)`);
-  }
-  console.log(`${bar}\n`);
 }
 
 function wireShutdown(children) {
@@ -291,41 +295,44 @@ async function main() {
     return;
   }
 
+  printHeader();
   loadDotEnv(join(BOT_DIR, ".env"));
 
-  ensureNpmDependencies();
-  const ytdlpPath = await ensureYtdlp();
-  const { ffmpegPath, ffprobePath } = ensureFfmpeg();
+  await ensureNpmDependencies(opts.verbose);
+  const ytdlpPath = await ensureYtdlp(opts.verbose);
+  const { ffmpegPath, ffprobePath } = await ensureFfmpeg(opts.verbose);
 
   if (opts.setupOnly) {
-    ensureWebBuilt();
-    logOk("Setup complete! Run `npm run local` to start Media Licker.");
+    await ensureWebBuilt(opts.verbose);
+    logStepOk("Setup complete! Run `npm run local` to start Media Licker.");
     return;
   }
 
   const explicitPort = opts.port ?? (process.env.PORT ? Number(process.env.PORT) : null);
   const desiredPort = explicitPort || 8080;
+  const telegramEnabled = Boolean(process.env.BOT_TOKEN?.trim());
 
   if (opts.dev) {
     const apiPort = await findFreePort(8080, { strict: false });
     const webPort = await findFreePort(explicitPort || 5173, { strict: Boolean(explicitPort) });
 
-    logStep(`Starting backend (:${apiPort}) + Vite dev server (:${webPort})...`);
+    const spinner = createStepSpinner(`Starting dev server (:${webPort})...`);
     const apiEnv = buildChildEnv({
       port: apiPort,
       ytdlpPath,
       ffmpegPath,
       ffprobePath,
       serveStaticWeb: false,
+      verbose: opts.verbose,
     });
     const apiChild = spawn(process.execPath, ["--watch", "src/index.js"], {
       cwd: BOT_DIR,
       env: apiEnv,
-      stdio: "inherit",
+      stdio: opts.verbose ? "inherit" : ["ignore", "ignore", "inherit"],
     });
 
     const webChild = spawnNpm(
-      ["--prefix", "web", "run", "dev", "--", "--port", String(webPort)],
+      ["--silent", "--prefix", "web", "run", "dev", "--", "--port", String(webPort)],
       BOT_DIR,
       { ...process.env, VITE_DEV_PROXY: `http://127.0.0.1:${apiPort}` },
     );
@@ -341,9 +348,12 @@ async function main() {
 
     const appUrl = `http://localhost:${webPort}`;
     if (apiReady && webReady) {
+      spinner.succeed("Dev server ready");
       const shouldOpen = !opts.noOpen && canAutoOpenBrowser();
       const opened = shouldOpen ? openBrowser(appUrl) : false;
-      printBanner(appUrl, { autoOpened: opened });
+      printServerBanner({ url: appUrl, autoOpened: opened, telegramEnabled });
+    } else {
+      spinner.fail("Dev server failed to start");
     }
 
     await new Promise((resolveExit) => {
@@ -360,20 +370,21 @@ async function main() {
     return;
   }
 
-  ensureWebBuilt();
+  await ensureWebBuilt(opts.verbose);
 
   const port = await findFreePort(desiredPort, { strict: Boolean(explicitPort) });
   if (port !== desiredPort) {
-    logWarn(`Port ${desiredPort} is busy — using port ${port} instead.`);
+    logStepWarn(`Port ${desiredPort} is busy — using port ${port} instead`);
   }
 
-  logStep(`Starting Media Licker web server on http://localhost:${port}...`);
+  const spinner = createStepSpinner(`Starting web server on http://localhost:${port}...`);
   const env = buildChildEnv({
     port,
     ytdlpPath,
     ffmpegPath,
     ffprobePath,
     serveStaticWeb: true,
+    verbose: opts.verbose,
   });
 
   const child = spawn(process.execPath, ["src/index.js"], {
@@ -388,10 +399,13 @@ async function main() {
   });
 
   if (ready) {
+    spinner.succeed(`Web server listening on port ${port}`);
     const appUrl = `http://localhost:${port}`;
     const shouldOpen = !opts.noOpen && canAutoOpenBrowser();
     const opened = shouldOpen ? openBrowser(appUrl) : false;
-    printBanner(appUrl, { autoOpened: opened });
+    printServerBanner({ url: appUrl, autoOpened: opened, telegramEnabled });
+  } else {
+    spinner.fail("Web server failed to start");
   }
 
   const exitCode = await new Promise((resolveExit) => {
@@ -401,6 +415,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`\n[media-licker] Error: ${err?.message || err}`);
+  console.error(`\n  [media-licker] Error: ${err?.message || err}`);
   process.exit(1);
 });

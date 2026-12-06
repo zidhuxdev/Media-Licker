@@ -14,22 +14,25 @@ import {
   parseCliArgs,
   parseEnvContent,
 } from "../scripts/local-lib.js";
+import { colorRgb, gradientBlue, supportsColor } from "../scripts/term-ui.js";
 
 test("parseCliArgs parses local runner flags and ports", () => {
   assert.deepEqual(parseCliArgs([]), {
     setupOnly: false,
     noOpen: false,
     dev: false,
+    verbose: false,
     help: false,
     port: null,
   });
 
   assert.deepEqual(
-    parseCliArgs(["--no-open", "--dev", "--port=9090"]),
+    parseCliArgs(["--no-open", "--dev", "--verbose", "--port=9090"]),
     {
       setupOnly: false,
       noOpen: true,
       dev: true,
+      verbose: true,
       help: false,
       port: 9090,
     },
@@ -41,6 +44,7 @@ test("parseCliArgs parses local runner flags and ports", () => {
       setupOnly: true,
       noOpen: false,
       dev: false,
+      verbose: false,
       help: true,
       port: 4000,
     },
@@ -151,4 +155,14 @@ test("canAutoOpenBrowser respects NO_OPEN, CI, and headless Linux", () => {
   assert.equal(canAutoOpenBrowser({ CI: "true" }, "win32"), false);
   assert.equal(canAutoOpenBrowser({}, "linux"), false);
   assert.equal(canAutoOpenBrowser({ DISPLAY: ":0" }, "linux"), true);
+});
+
+test("term-ui gradientBlue and colorRgb respect color settings", () => {
+  assert.equal(supportsColor({ isTTY: true }, { NO_COLOR: "1" }), false);
+  assert.equal(supportsColor({ isTTY: false }, { FORCE_COLOR: "1" }), true);
+  assert.equal(gradientBlue("MEDIA LICKER", { color: false }), "MEDIA LICKER");
+  const styled = gradientBlue("MEDIA LICKER", { bold: true, color: true });
+  assert.match(styled, /\x1b\[38;2;\d+;\d+;\d+m/);
+  assert.ok(styled.endsWith("\x1b[0m"));
+  assert.equal(colorRgb("ok", [110, 231, 183], { color: false }), "ok");
 });

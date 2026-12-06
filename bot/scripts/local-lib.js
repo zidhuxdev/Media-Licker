@@ -23,6 +23,7 @@ export function parseCliArgs(argv) {
     setupOnly: false,
     noOpen: false,
     dev: false,
+    verbose: false,
     help: false,
     port: null,
   };
@@ -32,6 +33,7 @@ export function parseCliArgs(argv) {
     if (arg === "--setup-only") opts.setupOnly = true;
     else if (arg === "--no-open") opts.noOpen = true;
     else if (arg === "--dev") opts.dev = true;
+    else if (arg === "--verbose" || arg === "-v") opts.verbose = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else if (arg.startsWith("--port=")) {
       const n = Number(arg.slice("--port=".length));
@@ -175,19 +177,44 @@ export function probeExecutable(bin, args = ["--version"], env = process.env) {
   return { ok: false, version: "" };
 }
 
-/** Run npm reliably across Windows, macOS, and Linux (even via Node's npm_execpath). */
-export function runNpm(args, cwd) {
+/** Run an async command, capturing output unless `verbose` is true. */
+export function runCmdAsync(cmd, args, { cwd, env = process.env, verbose = false, shell = false } = {}) {
+  return new Promise((resolveCmd) => {
+    const child = spawn(cmd, args, {
+      cwd,
+      env,
+      shell,
+      stdio: verbose ? "inherit" : ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    if (!verbose) {
+      child.stdout?.on("data", (d) => {
+        output += d.toString("utf8");
+      });
+      child.stderr?.on("data", (d) => {
+        output += d.toString("utf8");
+      });
+    }
+    child.on("error", (err) => {
+      resolveCmd({ status: 1, output: `${output}\n${err.message}`.trim() });
+    });
+    child.on("close", (code) => {
+      resolveCmd({ status: code ?? 1, output: output.trim() });
+    });
+  });
+}
+
+/** Run npm asynchronously, quiet by default unless `verbose` is true. */
+export function runNpmAsync(args, cwd, { verbose = false, env = process.env } = {}) {
   const npmExecPath = process.env.npm_execpath;
   if (npmExecPath && existsSync(npmExecPath)) {
-    return spawnSync(process.execPath, [npmExecPath, ...args], {
-      cwd,
-      stdio: "inherit",
-    });
+    return runCmdAsync(process.execPath, [npmExecPath, ...args], { cwd, env, verbose });
   }
   const cmd = process.platform === "win32" ? "npm.cmd" : "npm";
-  return spawnSync(cmd, args, {
+  return runCmdAsync(cmd, args, {
     cwd,
-    stdio: "inherit",
+    env,
+    verbose,
     shell: process.platform === "win32",
   });
 }
