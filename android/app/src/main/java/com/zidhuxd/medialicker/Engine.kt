@@ -49,7 +49,11 @@ object Engine {
         app = context.applicationContext
         thread(name = "engine-init") {
             try {
-                if (isReady()) prepareRuntime()
+                runDir.deleteRecursively()
+                if (isReady()) {
+                    prepareRuntime()
+                    YtDlp.warm()
+                }
             } catch (e: Exception) {
                 error = e.message
             }
@@ -104,6 +108,8 @@ object Engine {
                 if (!pythonOk()) installPython()
                 if (updateOnly || !ytdlpOk()) installYtdlp()
                 prepareRuntime()
+                YtDlp.reset()
+                YtDlp.warm()
                 phase = "idle"
                 step = ""
             } catch (e: Exception) {
@@ -182,6 +188,7 @@ object Engine {
         check(versionFile.exists()) { "yt-dlp did not unpack correctly." }
         val version = Regex("__version__\\s*=\\s*'([^']+)'").find(versionFile.readText())?.groupValues?.get(1)
             ?: "unknown"
+        YtDlp.reset()
         ytdlpDir.deleteRecursively()
         check(fresh.renameTo(ytdlpDir)) { "Could not replace yt-dlp." }
 
@@ -220,7 +227,8 @@ object Engine {
         certFile.writeText(pem.toString())
     }
 
-    val ytdlpEntry get() = File(ytdlpDir, "__main__.py").absolutePath
+    /** Scratch files for running yt-dlp; emptied at every start. */
+    val runDir get() = File(app.cacheDir, "run").apply { mkdirs() }
     val ffmpegPath get() = File(binDir, "ffmpeg").absolutePath
     val qjsPath get() = File(binDir, "qjs").absolutePath
     val cacheDir get() = File(app.cacheDir, "yt-dlp").absolutePath

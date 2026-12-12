@@ -31,17 +31,19 @@
 
   <!-- Home -->
   <section class="view" id="view-home" hidden>
+    <div class="hero">
     <h1>Extract Video &amp; Audio</h1>
     <p class="sub">Paste a link, or share one from any app.</p>
     <form id="form" novalidate>
       <div class="field">
-        <input id="url" type="url" inputmode="url" placeholder="Paste any video link" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Video link">
+        <input id="url" type="url" inputmode="url" placeholder="Paste any video link" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="Video link">
         <button type="button" class="chip-btn" id="paste">Paste</button>
       </div>
       <button type="submit" class="btn primary wide lick">let's lick</button>
     </form>
     <p class="error" id="home-error" hidden></p>
     <div id="home-jobs"></div>
+    </div>
 
     <h2>How it saves</h2>
     <div class="stamps" id="stamps"></div>
@@ -62,6 +64,11 @@
     </div>
     <p class="error" id="result-error" hidden></p>
     <button type="button" class="btn small" id="retry" hidden>Retry</button>
+    <div class="kinds" id="kinds" role="group" aria-label="Show" hidden>
+      <button type="button" data-kind="all">All</button>
+      <button type="button" data-kind="video">Video</button>
+      <button type="button" data-kind="audio">Audio</button>
+    </div>
     <div class="qualities card-surface" id="qualities" aria-label="Available qualities"></div>
   </section>
 
@@ -74,10 +81,19 @@
     <div id="history"></div>
   </section>
 
-  <!-- About -->
+  <!-- Settings -->
   <section class="view" id="view-about" hidden>
+    <h1>Settings</h1>
+    <div class="card-surface engine">
+      <h2>Updates</h2>
+      <ul class="parts versions" id="versions"></ul>
+      <button type="button" class="btn primary wide" id="check">Check for updates</button>
+      <button type="button" class="btn primary wide" id="get-app" hidden></button>
+      <button type="button" class="btn wide" id="update" hidden>Update yt-dlp</button>
+      <p class="fine" id="update-note">If a link stops working, check here first.</p>
+    </div>
     <img class="hero-mark" src="logo-mark.svg" alt="" width="114" height="80">
-    <h1>Media Licker</h1>
+    <h2>Media Licker</h2>
     <p class="sub">Open source video and audio downloader, built by <strong>Sidharth S (@zidhuxd)</strong>. Downloads run on your phone, with no account and no tracking.</p>
     <div class="links card-surface">
       <button type="button" class="link" data-link="https://github.com/zidhuxdev/Media-Licker">Source code on GitHub</button>
@@ -85,21 +101,25 @@
       <button type="button" class="link" data-link="https://zidhuxd.com/contact">Contact zidhuxd</button>
       <button type="button" class="link" id="share-app">Share this app</button>
     </div>
-    <div class="card-surface engine">
-      <h2>Engine</h2>
-      <p class="mono" id="versions"></p>
-      <button type="button" class="btn primary wide" id="update">Update yt-dlp</button>
-      <p class="fine" id="update-note">Sites change often. Update if a link stops working.</p>
-    </div>
     <p class="fine">Save only what you have the right to download.<br>MIT License. Built with yt-dlp, Python, FFmpeg, LAME and QuickJS.</p>
   </section>
 </main>
+
+<div class="offer" id="offer" role="dialog" aria-modal="true" aria-labelledby="offer-title" hidden>
+  <div class="offer-card">
+    <h2 id="offer-title">Copied link</h2>
+    <p>Do you want to download from it?</p>
+    <p class="offer-url mono" id="offer-url"></p>
+    <button type="button" class="btn primary wide" id="offer-yes">Download</button>
+    <button type="button" class="btn wide" id="offer-no">Not now</button>
+  </div>
+</div>
 
 <nav class="tabs" id="tabs" hidden aria-label="Sections">
   <i class="blob" aria-hidden="true"></i>
   <button type="button" data-tab="home"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Lick</span></button>
   <button type="button" data-tab="saved"><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span>Saved</span><b id="badge" hidden></b></button>
-  <button type="button" data-tab="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8.2v.1"/></svg><span>About</span></button>
+  <button type="button" data-tab="about"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg><span>Settings</span></button>
 </nav>
 
 <script src="art.js"></script>

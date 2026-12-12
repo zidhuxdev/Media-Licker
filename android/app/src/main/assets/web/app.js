@@ -104,15 +104,8 @@ function buildQualities(info) {
   const webmAudio = bestAudio(true) || mp4Audio;
   const streams = formats.filter((f) => f.vcodec && f.vcodec !== "none" && (f.height || f.width));
 
-  const rows = [];
-  for (const tier of TIERS) {
-    let pool = streams.filter((f) => {
-      const long = longEdge(f);
-      return tier.id === "2160" ? long >= 3600 && long <= 4200 : long >= tier.min && long <= tier.max;
-    });
-    if (tier.id === "2160" && !pool.length) pool = streams.filter((f) => longEdge(f) >= 3600);
-    if (!pool.length) continue;
-
+  // One row for the best stream in [pool], with the audio it will be merged with.
+  const videoRow = (pool) => {
     const best = [...pool].sort(compareVideo)[0];
     const muxed = best.acodec && best.acodec !== "none";
     const codec = String(best.vcodec || "");
@@ -125,29 +118,36 @@ function buildQualities(info) {
     const video = sizeOf(best, duration);
     const total = video ? (muxed ? video : video + (sizeOf(audio, duration) || 0)) : null;
 
-    rows.push({
-      id: tier.id,
-      label: tier.label,
-      tag: tier.tag,
+    return {
       fps: best.fps >= 48 ? Math.round(best.fps) : null,
       size: formatBytes(total),
       downloadType: "video",
       format,
-      quality: tier.id,
       formatId: best.format_id ? (muxed || !audio?.format_id ? String(best.format_id) : `${best.format_id}+${audio.format_id}`) : null,
+    };
+  };
+
+  const rows = [];
+  for (const tier of TIERS) {
+    let pool = streams.filter((f) => {
+      const long = longEdge(f);
+      return tier.id === "2160" ? long >= 3600 && long <= 4200 : long >= tier.min && long <= tier.max;
     });
+    if (tier.id === "2160" && !pool.length) pool = streams.filter((f) => longEdge(f) >= 3600);
+    if (pool.length) rows.push({ id: tier.id, label: tier.label, tag: tier.tag, quality: tier.id, ...videoRow(pool) });
   }
 
+  // Smaller than every tier, or a site that gives no sizes: offer the best video there is.
+  // Never pick by list position: the first format can be sound only.
   if (!rows.length) {
     rows.push({
       id: "best",
       label: "Original Video",
       tag: info.height ? `${Math.min(2160, info.height)}p` : "Video",
-      size: formatBytes(info.filesize || info.filesize_approx || sizeOf(formats[0], duration)),
-      downloadType: "video",
-      format: "mp4",
       quality: "2160",
-      formatId: formats[0]?.format_id ? String(formats[0].format_id) : null,
+      ...(streams.length
+        ? videoRow(streams)
+        : { size: formatBytes(info.filesize || info.filesize_approx), downloadType: "video", format: "mp4", formatId: null }),
     });
   }
   const maxHeight = rows[0].id !== "best" ? Number(rows[0].id) : info.height || null;
@@ -162,7 +162,7 @@ function buildQualities(info) {
     quality: "best",
   });
   if (info.thumbnail) {
-    rows.push({ id: "thumbnail", label: "Thumbnail", tag: "JPG", size: "Image", downloadType: "thumbnail", format: "jpg", quality: "best" });
+    rows.push({ id: "thumbnail", label: "Thumbnail", tag: "Image", downloadType: "thumbnail", format: "jpg", quality: "best" });
   }
   return { rows, maxHeight };
 }
@@ -172,46 +172,14 @@ const TABS = ["home", "saved", "about"];
 const tabButtons = [...document.querySelectorAll("[data-tab]")];
 const markTab = (index) => tabButtons.forEach((b, i) => b.classList.toggle("on", i === index));
 
-/* The glass lens under the tabs: a spring that stretches with its speed and swells while held. */
+/* The glass lens under the tabs. CSS animates it off the main thread, so page work can't stall it. */
 const lens = (() => {
   const node = document.querySelector(".blob");
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let x = 0, v = 0, target = 0, size = 1, sizeV = 0, held = false, frame = 0, last = 0;
-
-  function draw() {
-    const stretch = Math.min(Math.abs(v) * 0.035, 0.22);
-    node.style.transform = `translateX(${x * 100}%) scale(${size + stretch}, ${size - stretch * 0.45})`;
-  }
-  function step(now) {
-    let dt = Math.min((now - last) / 1000, 0.05);
-    last = now;
-    const grow = held ? 1.12 : 1;
-    // small fixed steps keep the spring stable if a frame is late
-    for (; dt > 0; dt -= 0.004) {
-      const h = Math.min(dt, 0.004);
-      v += ((held ? 900 : 380) * (target - x) - (held ? 52 : 28) * v) * h;
-      x += v * h;
-      sizeV += (500 * (grow - size) - 26 * sizeV) * h;
-      size += sizeV * h;
-    }
-    const resting = Math.abs(target - x) < 0.001 && Math.abs(v) < 0.01 && Math.abs(grow - size) < 0.001 && Math.abs(sizeV) < 0.01;
-    if (resting) [x, v, size, sizeV] = [target, 0, grow, 0];
-    draw();
-    frame = resting ? 0 : requestAnimationFrame(step);
-  }
-  function run() {
-    if (calm.matches) {
-      [x, v, size] = [target, 0, 1];
-      draw();
-    } else if (!frame) {
-      last = performance.now();
-      frame = requestAnimationFrame(step);
-    }
-  }
+  let x = 0, held = false;
+  const draw = () => (node.style.transform = `translateX(${x * 100}%) scale(${held ? 1.1 : 1})`);
   return {
-    go(index) { target = index; run(); },
-    hold(on) { held = on; run(); },
-    at: () => ({ x, v }),
+    go(position) { x = position; draw(); },
+    hold(on) { held = on; draw(); },
   };
 })();
 let view = "";
@@ -243,6 +211,10 @@ function show(name) {
 }
 /* Android back button: returns true when the page used it. */
 window.onBack = () => {
+  if (!$("offer").hidden) {
+    $("offer").hidden = true;
+    return true;
+  }
   if (view === "result" || view === "saved" || view === "about") {
     leaveResult();
     show("home");
@@ -287,21 +259,60 @@ $("setup-go").addEventListener("click", async () => {
   pollSetup();
 });
 
-/* ── About ── */
+/* ── Settings ── */
 let updating = false;
+let latest = null; // result of the last check for updates
+let shownVersions = "";
 function renderVersions(s) {
-  $("versions").textContent = `yt-dlp ${s.ytdlpVersion || "not installed"} · Python ${s.pythonVersion}`;
+  const state = JSON.stringify([s.phase, s.step, s.error, s.appVersion, s.ytdlpVersion, latest, updating]);
+  if (state === shownVersions) return;
+  shownVersions = state;
   const working = s.phase === "working";
+  const rows = [
+    ["Media Licker", s.appVersion, latest?.app],
+    ["yt-dlp", s.ytdlpVersion || "not installed", latest?.ytdlp],
+    ["Python", s.pythonVersion, null],
+  ];
+  $("versions").replaceChildren(
+    ...rows.map(([name, version, check]) =>
+      el("li", {}, el("span", {}, name, el("small", {}, version)),
+        el("b", check && !check.newer ? { class: "ok" } : {},
+          check ? (check.newer ? `${check.latest} available` : "Up to date") : name === "Python" ? "Comes with the app" : "")),
+    ),
+  );
+  $("get-app").hidden = !latest?.app.newer;
+  $("get-app").textContent = latest?.app.newer ? `Get Media Licker ${latest.app.latest}` : "";
+  $("update").hidden = !working && !latest?.ytdlp.newer;
   $("update").disabled = working;
   $("update").textContent = working ? s.step || "Updating…" : "Update yt-dlp";
   if (updating && !working) {
     updating = false;
-    $("update-note").textContent = s.phase === "error" ? s.error : `Up to date: ${s.ytdlpVersion}.`;
+    if (s.phase === "error") $("update-note").textContent = s.error;
+    else {
+      latest.ytdlp.newer = false;
+      $("update-note").textContent = `yt-dlp is now ${s.ytdlpVersion}.`;
+      renderVersions(s);
+    }
   }
 }
 async function loadVersions() {
   renderVersions(await api("GET", "setup"));
 }
+$("check").addEventListener("click", async () => {
+  $("check").disabled = true;
+  $("check").textContent = "Checking…";
+  try {
+    latest = await api("GET", "updates");
+    const newer = latest.app.newer || latest.ytdlp.newer;
+    $("update-note").textContent = newer ? "New versions are ready." : "You have the latest versions.";
+    await loadVersions();
+  } catch (err) {
+    $("update-note").textContent = err.message;
+  }
+  $("check").disabled = false;
+  $("check").textContent = "Check for updates";
+});
+$("get-app").addEventListener("click", () => api("POST", "open-url", { url: latest.app.url }));
 $("update").addEventListener("click", async () => {
   try {
     await api("POST", "setup", { update: true });
@@ -367,6 +378,7 @@ function leaveResult() {
 }
 async function openLink(url) {
   const token = ++current.token;
+  $("offer").hidden = true;
   Object.assign(current, { url, info: null, rows: [], jobs: {} });
   $("url").value = url;
   $("url").blur();
@@ -374,12 +386,16 @@ async function openLink(url) {
   showError("result-error", "");
   $("retry").hidden = true;
   $("qualities").replaceChildren();
+  $("kinds").hidden = true;
   $("pills").replaceChildren();
   $("title").textContent = url;
   $("thumb").className = "thumb skeleton";
   $("thumb").replaceChildren();
   $("probe").hidden = false;
+  const quick = quickThumb(url);
+  if (quick) showThumb(quick);
   show("result");
+  preview(url, token);
 
   const started = Date.now();
   const tick = () => {
@@ -397,8 +413,9 @@ async function openLink(url) {
     renderResult(info);
   } catch (err) {
     if (token !== current.token) return;
-    $("thumb").className = "thumb";
-    $("thumb").textContent = "No preview";
+    if (!$("thumb").querySelector("img")) {
+      noThumb("No preview");
+    }
     showError("result-error", err.message);
     $("retry").hidden = false;
   }
@@ -406,24 +423,61 @@ async function openLink(url) {
   $("probe").hidden = true;
 }
 
+function noThumb(text) {
+  $("thumb").className = "thumb none";
+  $("thumb").textContent = text;
+}
+function showThumb(src) {
+  const img = el("img", { src: src.replace(/^http:/, "https:"), alt: "" });
+  img.addEventListener("error", () => noThumb("No thumbnail"));
+  $("thumb").className = "thumb";
+  $("thumb").replaceChildren(img);
+}
+/* YouTube thumbnails have a fixed address, so they need no lookup at all. */
+function quickThumb(url) {
+  const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/);
+  return m && `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`;
+}
+/* Title and picture from the site itself, usually seconds before the qualities are ready. */
+async function preview(url, token) {
+  try {
+    const { preview } = await api("POST", "preview", { url });
+    if (token !== current.token || current.info) return;
+    if (preview.title) $("title").textContent = preview.title;
+    if (preview.thumbnail && !$("thumb").querySelector("img")) showThumb(preview.thumbnail);
+  } catch {
+    /* the full lookup reports problems */
+  }
+}
+
 function renderResult(info) {
   current.info = info;
   const { rows, maxHeight } = buildQualities(info);
   current.rows = rows;
   $("title").textContent = info.title || "Untitled";
-  $("thumb").className = "thumb";
-  if (info.thumbnail) {
-    const img = el("img", { src: info.thumbnail.replace(/^http:/, "https:"), alt: "" });
-    img.addEventListener("error", () => ($("thumb").textContent = "No thumbnail"));
-    $("thumb").replaceChildren(img);
-  } else $("thumb").textContent = "No thumbnail";
+  // A preview picture already on screen stays; swapping it would only flicker.
+  if (!$("thumb").querySelector("img")) {
+    $("thumb").className = "thumb";
+    if (info.thumbnail) showThumb(info.thumbnail);
+    else noThumb("No thumbnail");
+  }
   $("pills").replaceChildren(
     ...[info.extractor_key, formatDuration(info.duration), maxHeight && `Max ${maxHeight >= 2160 ? "4K (2160p)" : `${maxHeight}p`}`]
       .filter(Boolean)
       .map((t) => el("span", {}, t)),
   );
   $("qualities").replaceChildren(...rows.map(qualityRow));
+  $("kinds").hidden = false;
+  showKind("all");
 }
+
+/* All, only video or only audio. Rows are hidden, not rebuilt, so progress bars carry on. */
+const kindButtons = [...document.querySelectorAll("[data-kind]")];
+function showKind(kind) {
+  [...$("qualities").children].forEach((row, i) => (row.hidden = kind !== "all" && current.rows[i].downloadType !== kind));
+  for (const b of kindButtons) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
+}
+kindButtons.forEach((b) => b.addEventListener("click", () => showKind(b.dataset.kind)));
 
 function qualityRow(opt, i) {
   const action = el("button", { type: "button", class: "btn primary" }, "Download");
@@ -615,10 +669,14 @@ async function pollJobs() {
 }
 
 /* ── Saved ── */
+let shownHistory = "";
 async function loadHistory() {
   showError("saved-error", "");
   const { items } = await api("GET", "history");
   pollJobs();
+  const state = JSON.stringify(items);
+  if (state === shownHistory) return;
+  shownHistory = state;
   if (!items.length) {
     $("history").replaceChildren(
       el("div", { class: "card-surface empty" }, "Nothing saved yet. Paste a link and your files will show up here.",
@@ -660,6 +718,28 @@ async function takeShared() {
 }
 window.onShared = takeShared;
 
+/* ── A link already copied when the app is opened: ask before using it ── */
+async function offerCopied() {
+  if (view === "" || view === "setup") return;
+  const token = current.token;
+  const { url } = await api("GET", "copied");
+  // Dropped if another link was opened meanwhile, or this one is already on screen.
+  if (!url || token !== current.token || (view === "result" && url === current.url)) return;
+  $("offer-url").textContent = url;
+  $("offer").hidden = false;
+}
+window.onFocused = offerCopied;
+$("offer-no").addEventListener("click", () => ($("offer").hidden = true));
+$("offer").addEventListener("click", (e) => e.target === $("offer") && ($("offer").hidden = true));
+$("offer-yes").addEventListener("click", () => openLink($("offer-url").textContent));
+
+/* The keyboard is up when the page is much shorter than it has been at this width. */
+let tall = [innerWidth, innerHeight];
+addEventListener("resize", () => {
+  if (innerWidth !== tall[0] || innerHeight > tall[1]) tall = [innerWidth, innerHeight];
+  document.body.classList.toggle("typing", tall[1] - innerHeight > 150);
+});
+
 /* ── Start ── */
 function selectTab(index) {
   const tab = TABS[index];
@@ -699,29 +779,39 @@ function selectTab(index) {
 
   let startX = 0;
   let dragged = false;
+  let speed = 0; // tab widths per second
+  let movedAt = 0;
   bar.addEventListener("pointerdown", (e) => {
     if (pointer !== null) return;
     pointer = e.pointerId;
     startX = e.clientX;
     dragged = false;
+    speed = 0;
+    movedAt = e.timeStamp;
     bar.setPointerCapture(pointer);
     bar.classList.add("held");
     hover = -1;
     follow(position(e.clientX));
     lens.hold(true);
     lens.go(nearest(at));
+    // the screen changes as the finger lands, not when it lifts
+    if (TABS[nearest(at)] !== view) selectTab(nearest(at));
   });
   bar.addEventListener("pointermove", (e) => {
     if (e.pointerId !== pointer) return;
     if (Math.abs(e.clientX - startX) > 6) dragged = true;
     if (!dragged) return;
-    follow(position(e.clientX));
+    const next = position(e.clientX);
+    speed = (next - at) / Math.max(e.timeStamp - movedAt, 8) * 1000;
+    movedAt = e.timeStamp;
+    bar.classList.add("dragging");
+    follow(next);
     lens.go(at);
   });
   function release(e, cancelled) {
     if (e.pointerId !== pointer) return;
     pointer = null;
-    bar.classList.remove("held");
+    bar.classList.remove("held", "dragging");
     lens.hold(false);
     if (cancelled) {
       const index = TABS.indexOf(view === "result" ? "home" : view);
@@ -730,7 +820,8 @@ function selectTab(index) {
       return;
     }
     // A flick carries on to the next tab.
-    selectTab(nearest(dragged ? at + lens.at().v * 0.06 : at));
+    const flung = dragged && e.timeStamp - movedAt < 80;
+    selectTab(nearest(flung ? at + speed * 0.06 : at));
   }
   bar.addEventListener("pointerup", (e) => release(e, false));
   bar.addEventListener("pointercancel", (e) => release(e, true));
@@ -754,8 +845,9 @@ function selectTab(index) {
   const s = await api("GET", "setup");
   if (s.ready) {
     show("home");
-    pollJobs();
-    takeShared();
+    takeShared().then(offerCopied);
+    loadHistory();
+    loadVersions();
   } else {
     show("setup");
     renderSetup(s);

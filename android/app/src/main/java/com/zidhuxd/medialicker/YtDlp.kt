@@ -6,6 +6,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -14,9 +17,49 @@ object YtDlp {
     private val QUALITIES = setOf("best", "2160", "1440", "1080", "720", "480", "360")
     private val FORMAT_ID = Regex("^[A-Za-z0-9][A-Za-z0-9_.+-]{0,47}$")
 
+    // Waits with yt-dlp already imported, then runs the arguments it is handed on stdin.
+    private val BOOT = """
+        import json, sys
+        import yt_dlp, yt_dlp.networking, yt_dlp.postprocessor
+        from yt_dlp.extractor import gen_extractor_classes, youtube
+        gen_extractor_classes()
+        line = sys.stdin.readline()
+        if line:
+            yt_dlp.main(json.loads(line))
+    """.trimIndent()
+
+    private class Spare(val process: Process, val pidFile: File)
+
+    private var spare: Spare? = null
+    private val warmer = Executors.newSingleThreadExecutor()
+
+    private fun spawn(): Spare {
+        val pidFile = File(Engine.runDir, "${UUID.randomUUID()}.pid")
+        return Spare(Engine.python(listOf("-P", "-c", BOOT), pidFile).start(), pidFile)
+    }
+
+    /** Starts the next yt-dlp ahead of time, so a new link does not wait for Python to load. */
+    fun warm() {
+        warmer.execute {
+            runCatching {
+                synchronized(this) {
+                    if (Engine.isReady() && spare?.process?.isAlive != true) spare = spawn()
+                }
+            }
+        }
+    }
+
+    /** Drops the waiting process; needed when yt-dlp itself is replaced. */
+    @Synchronized
+    fun reset() {
+        spare?.process?.destroyForcibly()
+        spare = null
+    }
+
+    @Synchronized
+    private fun take(): Spare = spare?.takeIf { it.process.isAlive }?.also { spare = null } ?: spawn()
+
     private fun common(): List<String> = listOf(
-        // The release is a "zipapp": its __main__.py sits next to the yt_dlp package.
-        Engine.ytdlpEntry,
         "--ignore-config", "--no-playlist", "--no-color", "--newline", "--restrict-filenames",
         "--no-mtime", "--no-part",
         "--cache-dir", Engine.cacheDir,
@@ -48,9 +91,12 @@ object YtDlp {
         onLine: (String) -> Unit = {},
     ): Triple<Int, String, String> {
         workDir.mkdirs()
-        val pidFile = File(workDir, ".pid")
-        val process = Engine.python(common() + args, pidFile).start()
+        val next = take()
+        val process = next.process
+        val pidFile = next.pidFile
         val run = Run(process, pidFile)
+        process.outputStream.use { it.write((JSONArray(common() + args).toString() + "\n").toByteArray()) }
+        warm()
         onStart(run)
         val out = StringBuilder()
         val err = StringBuilder()
@@ -119,15 +165,56 @@ object YtDlp {
             has("getaddrinfo|No address associated|Network is unreachable|timed out") ->
                 "Could not reach the site. Check your internet connection."
             has("No space left") -> "Your phone is out of storage space."
-            msg.isEmpty() -> "Something went wrong. Try updating yt-dlp in About."
+            msg.isEmpty() -> "Something went wrong. Try updating yt-dlp in Settings."
             else -> msg.removePrefix("ERROR:").trim().take(300)
         }
     }
 
+    // Links read in the last few minutes: showing them again, or downloading, needs no second lookup.
+    private class Probe(val result: String, val info: File, val time: Long)
+
+    private val probes = ConcurrentHashMap<String, Probe>()
+    private const val PROBE_TTL = 60 * 60_000L // a download that fails on saved addresses looks up again
+
+    // YouTube's default lookup solves a JavaScript puzzle that takes QuickJS about 9 s on a phone.
+    // This client needs none and lists the same qualities; anything it can't read takes the default.
+    private val YOUTUBE = Regex("^https?://([\\w-]+\\.)*(youtube\\.com|youtu\\.be)/", RegexOption.IGNORE_CASE)
+    private val QUICK_YOUTUBE = listOf("--extractor-args", "youtube:player_client=visionos;skip=hls")
+
+    /** The `-J` line for [url]. */
+    private fun lookup(url: String, workDir: File): String {
+        val args = listOf("--dump-single-json", "--skip-download", "--", url)
+        fun last(out: String) = out.trim().lineSequence().last()
+        if (YOUTUBE.containsMatchIn(url)) {
+            val quick = runCatching { execute(QUICK_YOUTUBE + args, workDir, 30) }.getOrNull()
+            if (quick?.first == 0) {
+                val line = last(quick.second)
+                // A restricted answer holds only a small combined file: no separate video streams.
+                val formats = runCatching { JSONObject(line).getJSONArray("formats") }.getOrNull()
+                val complete = formats != null && (0 until formats.length()).any {
+                    val f = formats.getJSONObject(it)
+                    f.optString("acodec") == "none" && f.optString("vcodec") !in listOf("", "none")
+                }
+                if (complete) return line
+            }
+        }
+        return last(executeWithFallback(args, workDir, 90))
+    }
+
+    private fun recent(url: String) = probes[url]?.takeIf { System.currentTimeMillis() - it.time < PROBE_TTL }
+
+    /** The saved `-J` output for [url], if it is still fresh. */
+    fun infoFile(url: String): File? = recent(url)?.info?.takeIf { it.exists() }
+
+    fun forget(url: String) {
+        probes.remove(url)?.info?.delete()
+    }
+
     /** `yt-dlp -J`, trimmed to the fields the quality list needs. */
     fun probe(url: String, workDir: File): JSONObject {
-        val out = executeWithFallback(listOf("--dump-single-json", "--skip-download", "--", url), workDir, 90)
-        val info = JSONObject(out.trim().lineSequence().last())
+        recent(url)?.let { return JSONObject(it.result) }
+        val line = lookup(url, workDir)
+        val info = JSONObject(line)
         if (info.optBoolean("is_live")) throw IOException("Live streams are not supported.")
 
         val formats = JSONArray()
@@ -138,11 +225,16 @@ object YtDlp {
             val f = source.getJSONObject(i)
             formats.put(JSONObject().apply { keys.forEach { k -> if (!f.isNull(k)) put(k, f.get(k)) } })
         }
-        return JSONObject().apply {
+        val result = JSONObject().apply {
             listOf("title", "uploader", "duration", "thumbnail", "extractor_key", "width", "height",
                 "filesize", "filesize_approx").forEach { k -> if (!info.isNull(k)) put(k, info.get(k)) }
             put("formats", formats)
         }
+        val saved = File(Engine.runDir, "${UUID.randomUUID()}.info.json")
+        saved.writeText(line)
+        forget(url)
+        probes[url] = Probe(result.toString(), saved, System.currentTimeMillis())
+        return result
     }
 
     fun downloadArgs(
@@ -152,6 +244,7 @@ object YtDlp {
         quality: String,
         formatId: String?,
         outputTemplate: String,
+        info: File? = null,
     ): List<String> {
         require(quality in QUALITIES) { "Unknown quality." }
         val progress = listOf(
@@ -159,7 +252,12 @@ object YtDlp {
             "download:ML_PROG|%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|" +
                 "%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s",
         )
-        val tail = listOf("-o", outputTemplate, "--", url)
+        // Saved addresses may have expired: fail fast so the fresh lookup can start.
+        val source = if (info != null) {
+            listOf("--retries", "1", "--fragment-retries", "1", "--socket-timeout", "10",
+                "--load-info-json", info.absolutePath)
+        } else listOf("--", url)
+        val tail = listOf("-o", outputTemplate) + source
         return progress + when (type) {
             "thumbnail" -> listOf("--skip-download", "--write-thumbnail", "--convert-thumbnails", "jpg") + tail
             "audio" -> listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0",

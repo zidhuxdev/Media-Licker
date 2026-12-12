@@ -67,6 +67,17 @@ class MainActivity : Activity() {
         web.loadUrl("${server.origin}/#t=${server.token}")
     }
 
+    override fun onResume() {
+        super.onResume()
+        YtDlp.warm()
+    }
+
+    // The clipboard can only be read once the window has focus, so the page asks then.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) web.evaluateJavascript("window.onFocused && window.onFocused()", null)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (takeSharedLink(intent)) web.evaluateJavascript("window.onShared && window.onShared()", null)

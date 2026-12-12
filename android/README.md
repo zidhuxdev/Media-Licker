@@ -9,6 +9,8 @@ Built by [Sidharth S (@zidhuxd)](https://github.com/zidhuxdev).
 ## What it does
 
 - Paste a link, or use **Share** in another app and pick Media Licker.
+- The title and thumbnail appear first, while yt-dlp is still reading the qualities.
+- Open the app with a link copied and it asks whether to download from it. Each copy is asked about once.
 - Every quality the source has up to 4K, MP3 audio and the thumbnail.
 - Downloads continue in the background with a progress notification.
 - Saved list with open, share and remove.
@@ -25,7 +27,8 @@ The app asks to download its engine (about 26 MB), and checks each file's SHA-25
 | yt-dlp | github.com/yt-dlp/yt-dlp releases |
 
 FFmpeg, FFprobe and QuickJS are inside the APK, because Android does not allow an app to run
-programs it downloaded after installation. Update yt-dlp any time from the About tab.
+programs it downloaded after installation. **Settings → Check for updates** looks for a newer app
+release and a newer yt-dlp. Python, FFmpeg and QuickJS update with the app.
 
 ## Build it
 
@@ -63,6 +66,7 @@ keyPassword=...
 | `.../LocalServer.kt` | On-device server and its API |
 | `.../Engine.kt` | First-launch download and verification |
 | `.../YtDlp.kt`, `Jobs.kt` | Format selection, queue, saving to Downloads |
+| `.../Preview.kt`, `Updates.kt` | Instant link preview, update check |
 | `native/` | Build script and the Python launcher |
 
 ## Differences from the web app

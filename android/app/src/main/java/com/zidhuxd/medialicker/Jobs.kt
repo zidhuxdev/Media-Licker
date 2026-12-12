@@ -103,15 +103,27 @@ object Jobs {
         try {
             if (job.status == "canceled") return
             job.status = "downloading"
-            val args = YtDlp.downloadArgs(
-                job.url, job.type, job.format, job.quality, job.formatId,
-                "${dir.absolutePath}/%(title).80s-%(id)s.%(ext)s",
-            )
-            YtDlp.executeWithFallback(
-                args, dir, 3 * 60 * 60,
-                onStart = { job.run = it; if (job.status == "canceled") it.kill() },
-                stillWanted = { job.status != "canceled" },
-            ) { line -> progress(job, line) }
+            fun run(info: File?) {
+                val args = YtDlp.downloadArgs(
+                    job.url, job.type, job.format, job.quality, job.formatId,
+                    "${dir.absolutePath}/%(title).80s-%(id)s.%(ext)s", info,
+                )
+                YtDlp.executeWithFallback(
+                    args, dir, 3 * 60 * 60,
+                    onStart = { job.run = it; if (job.status == "canceled") it.kill() },
+                    stillWanted = { job.status != "canceled" },
+                ) { line -> progress(job, line) }
+            }
+            val info = YtDlp.infoFile(job.url)
+            try {
+                run(info)
+            } catch (e: IOException) {
+                if (info == null || job.status == "canceled") throw e
+                // The addresses found earlier may have expired: look the link up again.
+                YtDlp.forget(job.url)
+                dir.deleteRecursively()
+                run(null)
+            }
             if (job.status == "canceled") return
 
             job.status = "saving"

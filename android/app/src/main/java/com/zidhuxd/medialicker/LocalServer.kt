@@ -1,5 +1,8 @@
 package com.zidhuxd.medialicker
 
+import android.view.textclassifier.TextClassifier
+import android.os.Build
+import android.content.ClipDescription
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -34,6 +37,25 @@ class LocalServer(private val context: Context) {
 
     /** A link handed to us by another app's Share menu, waiting for the page to collect it. */
     val sharedLink = AtomicReference<String?>(null)
+
+    /**
+     * A link on the clipboard that hasn't been offered yet, or null. Android only lets the app in
+     * front read it, and tells the user when we do, so each copy is read once at most.
+     */
+    @Synchronized
+    private fun copiedLink(): String? {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val about = clipboard.primaryClipDescription ?: return null
+        if (!about.hasMimeType("text/*")) return null
+        // Android 12+ can say that a copy holds no link without us reading it.
+        if (Build.VERSION.SDK_INT >= 31 && about.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
+            about.getConfidenceScore(TextClassifier.TYPE_URL) == 0f) return null
+        val seen = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+        if (seen.getLong("offeredClip", -1) == about.timestamp) return null
+        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context) ?: return null
+        seen.edit().putLong("offeredClip", about.timestamp).apply()
+        return Regex("https?://\\S+").find(text.take(4000))?.value
+    }
 
     fun start() {
         thread(name = "local-server", isDaemon = true) {
@@ -71,6 +93,13 @@ class LocalServer(private val context: Context) {
         val id = parts.getOrNull(1).orEmpty()
         return when ("$method ${parts[0]}" + (parts.getOrNull(2)?.let { "/$it" } ?: "")) {
             "GET setup" -> Engine.status().put("freeBytes", StatFs(context.filesDir.path).availableBytes)
+                .put("appVersion", Updates.appVersion(context))
+            "GET updates" -> Updates.check(context)
+            "POST preview" -> {
+                val url = body.getString("url")
+                Jobs.requireWebUrl(url)
+                JSONObject().put("preview", Preview.of(url))
+            }
             "POST setup" -> {
                 check(Jobs.activeCount() == 0) { "Wait for your downloads to finish, then update." }
                 Engine.install(updateOnly = body.optBoolean("update"))
@@ -100,6 +129,7 @@ class LocalServer(private val context: Context) {
                 val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
                 JSONObject().put("text", text?.toString().orEmpty().take(4000))
             }
+            "GET copied" -> JSONObject().put("url", copiedLink() ?: JSONObject.NULL)
             "POST open-url" -> {
                 val url = body.getString("url")
                 Jobs.requireWebUrl(url)

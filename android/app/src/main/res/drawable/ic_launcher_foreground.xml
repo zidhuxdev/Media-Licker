@@ -3,7 +3,7 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="21.0" android:translateY="30.81081081081081" android:scaleX="0.08919" android:scaleY="0.08919">
+    <group android:translateX="30.32" android:translateY="37.36" android:scaleX="0.064" android:scaleY="0.064">
         <path android:pathData="M2 336 C60 270 190 130 300 96 C352 80 392 92 410 112 C450 52 512 6 574 12 C652 20 700 150 738 276 C722 368 630 470 470 496 C320 520 112 470 2 336 Z">
             <aapt:attr name="android:fillColor">
                 <gradient android:type="linear" android:startX="180" android:startY="20" android:endX="520" android:endY="510">
