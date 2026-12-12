@@ -1,0 +1,82 @@
+# Media Licker for Android
+
+The Media Licker web interface as a small Android app. Everything runs on the phone: the app
+starts its own server on `127.0.0.1`, runs `yt-dlp` there and saves into
+`Download/Media Licker`. No login, no tracking, no Railway or Cloudflare.
+
+Built by [Sidharth S (@zidhuxd)](https://github.com/zidhuxdev).
+
+## What it does
+
+- Paste a link, or use **Share** in another app and pick Media Licker.
+- Every quality the source has up to 4K, MP3 audio and the thumbnail.
+- Downloads continue in the background with a progress notification.
+- Saved list with open, share and remove.
+
+Needs Android 10 or newer on a 64-bit ARM phone.
+
+## First launch
+
+The app asks to download its engine (about 26 MB), and checks each file's SHA-256:
+
+| Part | From |
+| --- | --- |
+| Python 3.14 | python.org (official Android build) |
+| yt-dlp | github.com/yt-dlp/yt-dlp releases |
+
+FFmpeg, FFprobe and QuickJS are inside the APK, because Android does not allow an app to run
+programs it downloaded after installation. Update yt-dlp any time from the About tab.
+
+## Build it
+
+You need the Android SDK (platform 36), an NDK (r28 or newer), JDK 17 or newer, `make` and
+`pkg-config`.
+
+```bash
+cd android
+./native/build-native.sh        # FFmpeg, LAME, QuickJS and the Python launcher
+./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk
+```
+
+For an x86_64 emulator: `./native/build-native.sh x86_64`, then
+`./gradlew assembleDebug -Pabi=x86_64` (the engine download is ARM only, so setup will not
+finish there).
+
+### Signing a release
+
+Without `android/keystore.properties` the release APK is signed with the debug key, which is
+fine for testing but not for publishing. Create your own key and keep it safe: updates must be
+signed with the same one.
+
+```properties
+storeFile=release.jks
+storePassword=...
+keyAlias=medialicker
+keyPassword=...
+```
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `app/src/main/assets/web` | The interface (HTML, CSS, JavaScript, fonts) |
+| `.../LocalServer.kt` | On-device server and its API |
+| `.../Engine.kt` | First-launch download and verification |
+| `.../YtDlp.kt`, `Jobs.kt` | Format selection, queue, saving to Downloads |
+| `native/` | Build script and the Python launcher |
+
+## Differences from the web app
+
+- MP4 downloads prefer H.264, but a source that only offers VP9 is saved as it is instead of
+  being re-encoded on the phone.
+- Browser impersonation (`curl_cffi`) is not available on Android.
+- Some sites, YouTube in particular, may rate-limit a connection or ask for a bot check. The app
+  cannot sign in, so those links fail until the site lets the connection through again.
+
+## Licences
+
+Media Licker is MIT licensed. The APK includes [FFmpeg](https://ffmpeg.org) and
+[LAME](https://lame.sourceforge.io) (LGPL 2.1 or later, built as described in
+`native/build-native.sh`) and [QuickJS](https://bellard.org/quickjs/) (MIT). Python (PSF
+licence) and yt-dlp (Unlicense) are downloaded by the app. Fonts are under the SIL Open Font
+Licence.

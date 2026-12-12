@@ -12,6 +12,7 @@
 **Media Licker** is a fast, open-source, dual-interface (**Web App + Telegram Bot**) video and audio downloader powered by **`yt-dlp`**, **`FFmpeg`**, **Cloudflare Pages & Workers**, and **Railway**.
 
 - **Live Web App:** [licker.zidhuxd.com](https://licker.zidhuxd.com)
+- **Android App:** [Download the APK](https://github.com/zidhuxdev/Media-Licker/releases/latest) ([details](#android-app))
 - **Author:** [zidhuxd](https://github.com/zidhuxdev)
 
 ---
@@ -55,6 +56,29 @@ npm run local
 </details>
 
 > The Telegram bot is optional. To turn it on, copy `env.example` to `.env`, put your bot token from [@BotFather](https://t.me/BotFather) in `BOT_TOKEN`, and run `npm run local`.
+
+---
+
+## Android app
+
+Media Licker as a small (about 5 MB) Android app. The whole downloader runs on your phone: no login, no tracking and no server of ours.
+
+**[Download the latest APK](https://github.com/zidhuxdev/Media-Licker/releases/latest)**. It needs Android 10 or newer on a 64-bit ARM phone.
+
+1. Open the downloaded `.apk` on your phone. Android will ask you to allow installs from your browser or file manager.
+2. If Play Protect offers to scan the app, let it. The app is not on Google Play, so Android may not know it yet.
+3. On first launch, tap **Download and set up** (about 26 MB: Python and yt-dlp, both checked by SHA-256).
+4. Paste a link, or use **Share** in another app and pick Media Licker. Files are saved to `Download/Media Licker`.
+
+Some sites, YouTube in particular, may refuse a connection or ask for a bot check. The app cannot sign in, so those links fail until the site lets the connection through.
+
+Official releases are signed with this certificate (SHA-256):
+
+```
+9d90be67b324b4eec0855336d7c04f98a2e2b301d43600bd894daa304812a873
+```
+
+The source is in [`android/`](./android). To build it yourself, see the [Android guide](./android/README.md).
 
 ---
 
