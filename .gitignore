@@ -13,3 +13,6 @@ cookies*.txt
 *.mp3
 *.webm
 *.mkv
+
+# Local only
+.github/
