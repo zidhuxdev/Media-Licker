@@ -32,15 +32,16 @@ Built by [Sidharth S (@zidhuxd)](https://github.com/zidhuxdev).
 - **Settings** picks the download folder (the default is `Download/Licker`) and lists the supported
   sites.
 
-Needs Android 10 or newer on a 64-bit ARM phone.
+Needs Android 10 or newer. One APK covers arm64-v8a, armeabi-v7a, x86_64 and x86.
 
 ## First launch
 
-The app asks to download its engine (about 26 MB), and checks each file's SHA-256:
+The app asks to download its engine (about 13 to 27 MB, by processor type), and checks each file's SHA-256:
 
 | Part | From |
 | --- | --- |
-| Python 3.14 | python.org (official Android build) |
+| Python 3.14 (64-bit) | python.org (official Android build) |
+| Python 3.11 (32-bit) | [Chaquopy](https://chaquo.com/chaquopy/) builds on Maven Central, as python.org has none for 32-bit |
 | yt-dlp | github.com/yt-dlp/yt-dlp releases |
 
 FFmpeg, FFprobe and QuickJS are inside the APK, because Android does not allow an app to run
@@ -54,13 +55,12 @@ You need the Android SDK (platform 36), an NDK (r28 or newer), JDK 17 or newer, 
 
 ```bash
 cd android
-./native/build-native.sh        # FFmpeg, LAME, QuickJS and the Python launcher
+for abi in arm64-v8a armeabi-v7a x86_64 x86; do ./native/build-native.sh $abi; done  # FFmpeg, LAME, QuickJS, launcher
 ./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk
 ```
 
-For an x86_64 emulator: `./native/build-native.sh x86_64`, then
-`./gradlew assembleDebug -Pabi=x86_64` (the engine download is ARM only, so setup will not
-finish there).
+To build for one processor type only (a smaller APK), build its native programs and pass it
+to Gradle, for example `./gradlew assembleDebug -Pabi=arm64-v8a`.
 
 ### Signing a release
 

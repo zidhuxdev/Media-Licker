@@ -61,9 +61,9 @@ npm run local
 
 ## Android app
 
-**Licker** is Media Licker as a small (about 5 MB) Android app. The whole downloader runs on your phone: no login, no tracking and no server of ours.
+**Licker** is Media Licker as a small (about 20 MB) Android app. The whole downloader runs on your phone: no login, no tracking and no server of ours.
 
-**[Download the latest APK](https://github.com/zidhuxdev/Media-Licker/releases/latest)**. It needs Android 10 or newer on a 64-bit ARM phone.
+**[Download the latest APK](https://github.com/zidhuxdev/Media-Licker/releases/latest)**. It needs Android 10 or newer. One APK covers every processor type (32-bit and 64-bit, ARM and x86).
 
 - **YouTube playlists:** pick the videos and one quality (1080p to 360p, or MP3). Up to 200 videos, saved in a folder named after the playlist. Videos you already saved are skipped, and you are warned if the phone is short of space.
 - **Share to save:** share a link from another app and a small sheet opens over it with every quality and its size, or a whole playlist in one tap. Or copy a link and open Media Licker.
@@ -79,7 +79,7 @@ npm run local
 
 1. Open the downloaded `.apk` on your phone. Android will ask you to allow installs from your browser or file manager. A browser may warn that the file might be harmful, as it can for any app from outside Google Play. You can check the file against the SHA-256 in the release notes.
 2. If Play Protect offers to scan the app, let it. The app is not on Google Play, so Android may not know it yet.
-3. On first launch, tap **Download and set up** (about 26 MB: Python and yt-dlp, both checked by SHA-256).
+3. On first launch, tap **Download and set up** (about 13 to 27 MB depending on the phone: Python and yt-dlp, both checked by SHA-256).
 4. Paste a link, or use **Share** in another app and pick Licker. Files are saved to `Download/Licker`, or to the folder you choose in Settings.
 
 Some sites, YouTube in particular, may refuse a connection or ask for a bot check. The app cannot sign in, so those links fail until the site lets the connection through.

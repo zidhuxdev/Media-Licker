@@ -19,11 +19,12 @@ android {
         applicationId = "com.zidhuxd.medialicker"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.3.1"
+        versionCode = 9
+        versionName = "1.3.2"
         ndk {
-            // Python publishes Android builds for 64-bit only.
-            abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a")
+            // One universal APK. -Pabi=arm64-v8a (or a comma list) builds a smaller one.
+            abiFilters += (project.findProperty("abi") as String?)?.split(",")
+                ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
         }
     }
 

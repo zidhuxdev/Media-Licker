@@ -16,17 +16,48 @@ import java.util.zip.ZipInputStream
 import kotlin.concurrent.thread
 
 /**
- * The download engine that lives on the phone: CPython (from python.org) and yt-dlp (from its
+ * The download engine that lives on the phone: CPython (see [runtime]) and yt-dlp (from its
  * GitHub releases) are fetched on first launch and verified by SHA-256. FFmpeg, QuickJS and
  * the Python launcher ship inside the APK (see native/build-native.sh).
  */
 object Engine {
-    private const val PY_VERSION = "3.14.9"
-    private const val PY_SHORT = "3.14"
-    private const val PY_SHA256 = "e2601ffefb36bd34f49e8743d7ba3dad793bb4478fe879d45773311868b85cc5"
-    private const val PY_SIZE = 22971453L
-    private const val PY_URL =
-        "https://www.python.org/ftp/python/$PY_VERSION/python-$PY_VERSION-aarch64-linux-android.tar.gz"
+    /** One file of the Python runtime. */
+    private class Part(val url: String, val sha256: String, val size: Long)
+
+    /**
+     * The Python for one processor type. python.org builds Android Python for 64-bit only, so
+     * 32-bit phones get the builds the Chaquopy project publishes on Maven Central, where 3.11
+     * is the last line that still has them.
+     */
+    private class Runtime(val version: String, val from: String, val parts: List<Part>) {
+        val short = version.substringBeforeLast('.')
+    }
+
+    private const val CPYTHON = "https://www.python.org/ftp/python/3.14.9/python-3.14.9"
+    private const val CHAQUOPY =
+        "https://repo.maven.apache.org/maven2/com/chaquo/python/target/3.11.17-0/target-3.11.17-0"
+
+    private fun official(arch: String, sha256: String, size: Long) =
+        Runtime("3.14.9", "python.org", listOf(Part("$CPYTHON-$arch-linux-android.tar.gz", sha256, size)))
+
+    private fun chaquopy(abi: String, sha256: String, size: Long) = Runtime(
+        "3.11.17", "Chaquopy on Maven Central",
+        listOf(
+            Part("$CHAQUOPY-$abi.zip", sha256, size),
+            Part("$CHAQUOPY-stdlib.zip", "860d5684cfb30cb4b7ff71dd3ba3f9b352e7a91a7329552e1be7ca87a4ae4cf5", 2721869L),
+        ),
+    )
+
+    /** The processor type Android installed the app for: the folder its programs are in. */
+    private val runtime by lazy {
+        when (File(app.applicationInfo.nativeLibraryDir).name) {
+            "arm" -> chaquopy("armeabi-v7a", "7516b90fcb8a5a2df70e5f9899aab7e63fa43efa0455c3ba7b846ae54d70ee2c", 6287159L)
+            "x86" -> chaquopy("x86", "03cc81afd7b7b8063249c871d62c1a26b1776aee3783e7c1cd914ed3b4c1d67c", 7248079L)
+            "x86_64" -> official("x86_64", "af218190e6ad0fbce98e46c17ea495383db045488298cfdeb081278a86941170", 23351542L)
+            else -> official("aarch64", "e2601ffefb36bd34f49e8743d7ba3dad793bb4478fe879d45773311868b85cc5", 22971453L)
+        }
+    }
+
     private const val YTDLP_BASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download"
 
     private lateinit var app: Context
@@ -40,7 +71,7 @@ object Engine {
     private val root get() = File(app.filesDir, "engine")
     private val pythonHome get() = File(root, "python")
     private val ytdlpDir get() = File(root, "ytdlp")
-    private val pyMarker get() = File(pythonHome, ".ok-$PY_VERSION")
+    private val pyMarker get() = File(pythonHome, ".ok-${runtime.version}")
     private val ytdlpMarker get() = File(ytdlpDir, ".version")
     private val binDir get() = File(root, "bin")
     private val certFile get() = File(root, "cacert.pem")
@@ -62,7 +93,9 @@ object Engine {
 
     // A crash or flat battery right after an install can leave empty files behind,
     // so check contents, not just that the markers exist.
-    private fun pythonOk() = pyMarker.exists() && File(pythonHome, "lib/libpython$PY_SHORT.so").length() > 0
+    private fun libPython() = File(pythonHome, "lib/libpython${runtime.short}.so")
+
+    private fun pythonOk() = pyMarker.exists() && libPython().length() > 0
 
     private fun ytdlpOk() = ytdlpVersion().isNotEmpty() && File(ytdlpDir, "__main__.py").length() > 0
 
@@ -82,11 +115,11 @@ object Engine {
         .put("done", done)
         .put("total", total)
         .put("error", error ?: JSONObject.NULL)
-        .put("downloadSize", PY_SIZE + 3_500_000)
-        .put("pythonVersion", PY_VERSION)
+        .put("downloadSize", runtime.parts.sumOf { it.size } + 3_500_000)
+        .put("pythonVersion", runtime.version)
         .put("ytdlpVersion", ytdlpVersion())
         .put("parts", JSONArray()
-            .put(part("Python $PY_VERSION", "python.org", pythonOk()))
+            .put(part("Python ${runtime.version}", runtime.from, pythonOk()))
             .put(part("yt-dlp", "github.com/yt-dlp", ytdlpOk()))
             .put(part("FFmpeg and QuickJS", "included in the app", true)))
 
@@ -124,28 +157,59 @@ object Engine {
     }
 
     private fun installPython() {
-        val archive = File(app.cacheDir, "python.tar.gz")
-        step = "Downloading Python"
-        download(PY_URL, archive, PY_SHA256)
-        step = "Unpacking Python"
-        done = 0
-        total = 0
         pythonHome.deleteRecursively()
-        GZIPInputStream(archive.inputStream().buffered()).use { gz ->
-            Tar.extract(gz, pythonHome) { name ->
-                // Only the runtime is needed: prefix/lib without tests, headers or build tools.
-                val path = name.removePrefix("./")
-                if (!path.startsWith("prefix/lib/")) return@extract null
-                val rel = path.removePrefix("prefix/")
-                val skip = listOf("/test/", "/idlelib/", "/tkinter/", "/turtledemo/", "/ensurepip/",
-                    "/pkgconfig/", "/config-$PY_SHORT", "_testcapi", "_testinternalcapi", "xxlimited")
-                if (skip.any { rel.contains(it) }) null else rel
-            }
+        for (part in runtime.parts) {
+            val archive = File(app.cacheDir, "python.part")
+            step = "Downloading Python"
+            download(part.url, archive, part.sha256)
+            step = "Unpacking Python"
+            done = 0
+            total = 0
+            if (part.url.endsWith(".zip")) unpackZip(archive) else unpackTar(archive)
+            archive.delete()
         }
-        archive.delete()
-        check(File(pythonHome, "lib/libpython$PY_SHORT.so").exists()) { "Python did not unpack correctly." }
+        check(libPython().exists()) { "Python did not unpack correctly." }
         flush()
         pyMarker.createNewFile()
+    }
+
+    /** Only the runtime is wanted: no tests, headers or build tools. */
+    private fun unwanted(path: String) = listOf(
+        "/test/", "/idlelib/", "/tkinter/", "/turtledemo/", "/ensurepip/", "/pkgconfig/",
+        "/config-${runtime.short}", "_testcapi", "_testinternalcapi", "xxlimited",
+    ).any { path.contains(it) }
+
+    private fun unpackTar(archive: File) {
+        GZIPInputStream(archive.inputStream().buffered()).use { gz ->
+            Tar.extract(gz, pythonHome) { name ->
+                val path = name.removePrefix("./")
+                if (!path.startsWith("prefix/lib/")) return@extract null
+                path.removePrefix("prefix/").takeUnless { unwanted(it) }
+            }
+        }
+    }
+
+    /** Chaquopy splits Python into libraries, compiled modules and the standard library. */
+    private fun unpackZip(archive: File) {
+        val standard = "lib/python${runtime.short}"
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val name = entry.name
+                val path = when {
+                    name.startsWith("include/") -> continue
+                    name.startsWith("jniLibs/") -> "lib/" + name.substringAfterLast('/')
+                    name.startsWith("lib-dynload/") -> "$standard/lib-dynload/" + name.substringAfterLast('/')
+                    else -> "$standard/$name"
+                }
+                if (unwanted("/$path")) continue
+                val out = File(pythonHome, path)
+                if (!out.canonicalPath.startsWith(pythonHome.canonicalPath + File.separator)) continue
+                out.parentFile?.mkdirs()
+                out.outputStream().use { zip.copyTo(it) }
+            }
+        }
     }
 
     private fun installYtdlp() {
@@ -247,7 +311,7 @@ object Engine {
         val pb = ProcessBuilder(listOf("$libDir/libpylauncher.so") + args)
         pb.directory(app.cacheDir)
         pb.environment().apply {
-            put("ML_LIBPYTHON", "${pythonHome.absolutePath}/lib/libpython$PY_SHORT.so")
+            put("ML_LIBPYTHON", libPython().absolutePath)
             if (pidFile != null) put("ML_PIDFILE", pidFile.absolutePath) else remove("ML_PIDFILE")
             put("LD_LIBRARY_PATH", "${pythonHome.absolutePath}/lib:$libDir")
             put("PYTHONHOME", pythonHome.absolutePath)
